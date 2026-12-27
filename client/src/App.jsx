@@ -351,34 +351,34 @@ export default function App() {
             >
               OpenSource Bridge
             </button>
-            <nav className="primary-nav" aria-label="Primary navigation">
+            <nav className="primary-nav" aria-label="Workflow steps">
               <button
                 type="button"
                 onClick={() => setActiveTab('discover')}
                 className={`hero-nav-tab ${activeTab === 'discover' ? 'hero-nav-tab-active' : ''}`}
               >
-                Discover Projects
+                1. Discover
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('repo')}
                 className={`hero-nav-tab ${activeTab === 'repo' || activeTab === 'issue' ? 'hero-nav-tab-active' : ''}`}
               >
-                Find Contributions
+                2. Issues
               </button>
               <button
                 type="button"
                 onClick={openOrgMatchTab}
                 className={`hero-nav-tab ${activeTab === 'org' ? 'hero-nav-tab-active' : ''}`}
               >
-                Org Match
+                3. Org Match
               </button>
               <button
                 type="button"
                 onClick={openPrTab}
                 className={`hero-nav-tab ${activeTab === 'pr' ? 'hero-nav-tab-active' : ''}`}
               >
-                Maintainer Workspace
+                4. PR &amp; Maintainer
               </button>
             </nav>
           </div>

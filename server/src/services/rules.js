@@ -103,16 +103,16 @@ export function evaluatePrReadiness(pr, linkedIssue = null, customRules = {}) {
   const pendingChecks = checks.filter((c) => c.status !== 'completed' || c.conclusion === 'pending');
   const passedChecks = checks.filter((c) => c.conclusion === 'success');
 
-  let ciStatus = 'missing';
-  let ciSummary = 'No CI checks reported on the head commit.';
-  let ciFix = 'Wait for workflow checks to register or run the repository test suite locally and paste the result in the PR body.';
+  let ciStatus = 'not_checked';
+  let ciSummary = 'No CI results exist for this commit yet.';
+  let ciFix = 'Run the repository test suite locally and note the result in your PR description, or wait for CI checks after opening the PR.';
 
   if (failedChecks.length > 0) {
     ciStatus = 'missing';
     ciSummary = `${failedChecks.length} CI check${failedChecks.length === 1 ? '' : 's'} failed (${failedChecks.map((c) => c.name).slice(0, 3).join(', ')}).`;
     ciFix = 'Open the failing check log, reproduce the failure locally, push a fix, and confirm CI turns green.';
   } else if (pendingChecks.length > 0) {
-    ciStatus = 'warn';
+    ciStatus = 'not_checked';
     ciSummary = `${pendingChecks.length} CI check${pendingChecks.length === 1 ? '' : 's'} still running (${passedChecks.length} passed so far).`;
     ciFix = 'Wait for the remaining CI runs to finish before requesting maintainer review.';
   } else if (passedChecks.length > 0) {

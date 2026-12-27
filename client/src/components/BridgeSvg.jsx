@@ -41,7 +41,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
         aria-label="Blueprint bridge connecting Issue, Code, Tests, and Review with visible gaps for missing steps"
       >
         {/* Subtle waterline baseline */}
-        <line x1="20" y1={pierBottom} x2="620" y2={pierBottom} stroke="#2B3A55" strokeWidth="1.5" />
+        <line x1="20" y1={pierBottom} x2="620" y2={pierBottom} stroke="#334155" strokeWidth="1.5" />
 
         {/* Deck spans between consecutive piers */}
         {steps.slice(0, 3).map((step, i) => {
@@ -60,11 +60,11 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 <path
                   d={`M ${x1} ${deckY} Q ${midX} ${deckY - 24} ${x2} ${deckY}`}
                   fill="none"
-                  stroke="#5EEAD4"
+                  stroke="#60A5FA"
                   strokeWidth="2"
                 />
-                <line x1={x1} y1={deckY} x2={x2} y2={deckY} stroke="#5EEAD4" strokeWidth="5" />
-                <line x1={x1} y1={deckY - 12} x2={x2} y2={deckY - 12} stroke="#2B3A55" strokeWidth="1.5" />
+                <line x1={x1} y1={deckY} x2={x2} y2={deckY} stroke="#60A5FA" strokeWidth="5" />
+                <line x1={x1} y1={deckY - 12} x2={x2} y2={deckY - 12} stroke="#475569" strokeWidth="1.5" />
               </g>
             );
           }
@@ -72,11 +72,11 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
           if (isFailed) {
             return (
               <g key={`span-${i}`}>
-                <line x1={x1} y1={deckY} x2={midX - 20} y2={deckY} stroke="#FBBF24" strokeWidth="4" />
-                <line x1={midX + 20} y1={deckY} x2={x2} y2={deckY} stroke="#FBBF24" strokeWidth="4" />
-                <line x1={midX - 16} y1={deckY - 10} x2={midX + 16} y2={deckY + 10} stroke="#FBBF24" strokeWidth="2" />
-                <line x1={midX + 16} y1={deckY - 10} x2={midX - 16} y2={deckY + 10} stroke="#FBBF24" strokeWidth="2" />
-                <text x={midX} y={deckY - 18} textAnchor="middle" fill="#FBBF24" fontSize="11" fontFamily="Source Sans 3, sans-serif" fontWeight="600">
+                <line x1={x1} y1={deckY} x2={midX - 20} y2={deckY} stroke="#F87171" strokeWidth="4" />
+                <line x1={midX + 20} y1={deckY} x2={x2} y2={deckY} stroke="#F87171" strokeWidth="4" />
+                <line x1={midX - 16} y1={deckY - 10} x2={midX + 16} y2={deckY + 10} stroke="#F87171" strokeWidth="2" />
+                <line x1={midX + 16} y1={deckY - 10} x2={midX - 16} y2={deckY + 10} stroke="#F87171" strokeWidth="2" />
+                <text x={midX} y={deckY - 18} textAnchor="middle" fill="#FCA5A5" fontSize="11" fontFamily="Source Sans 3, sans-serif" fontWeight="600">
                   Needs fix
                 </text>
               </g>
@@ -95,7 +95,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                   strokeWidth="3"
                   strokeDasharray="8 6"
                 />
-                <text x={midX} y={deckY - 14} textAnchor="middle" fill="#FBBF24" fontSize="11" fontFamily="Source Sans 3, sans-serif" fontWeight="600">
+                <text x={midX} y={deckY - 14} textAnchor="middle" fill="#FDE68A" fontSize="11" fontFamily="Source Sans 3, sans-serif" fontWeight="600">
                   Unverified
                 </text>
               </g>
@@ -109,7 +109,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 y1={deckY}
                 x2={x2}
                 y2={deckY}
-                stroke="#2B3A55"
+                stroke="#475569"
                 strokeWidth="2"
                 strokeDasharray="5 8"
               />
@@ -118,7 +118,8 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 y={deckY - 22}
                 width="48"
                 height="18"
-                fill="#0B1220"
+                rx="3"
+                fill="#0F172A"
                 stroke="#FBBF24"
                 strokeWidth="1"
               />
@@ -126,7 +127,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 x={midX}
                 y={deckY - 9}
                 textAnchor="middle"
-                fill="#FBBF24"
+                fill="#FDE68A"
                 fontSize="11"
                 fontFamily="Source Sans 3, sans-serif"
                 fontWeight="600"
@@ -142,8 +143,8 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
           const x = piers[i];
           const isPresent = step.state === 'present';
           const isEmpty = step.state === 'empty';
-          const pierFill = isPresent ? '#5EEAD4' : isEmpty ? 'transparent' : '#FBBF24';
-          const pierStroke = isPresent ? '#5EEAD4' : isEmpty ? '#2B3A55' : '#FBBF24';
+          const pierFill = isPresent ? '#60A5FA' : isEmpty ? 'transparent' : '#FBBF24';
+          const pierStroke = isPresent ? '#60A5FA' : isEmpty ? '#475569' : '#FBBF24';
 
           return (
             <g
@@ -156,7 +157,8 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 y={deckY - 6}
                 width="32"
                 height={pierBottom - (deckY - 6)}
-                fill="#111A2E"
+                rx="3"
+                fill="#1E293B"
                 stroke={pierStroke}
                 strokeWidth="2"
                 strokeDasharray={isEmpty ? '5 4' : undefined}
@@ -165,7 +167,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 cx={x}
                 cy={deckY}
                 r="13"
-                fill={isEmpty ? '#0B1220' : pierFill}
+                fill={isEmpty ? '#0F172A' : pierFill}
                 stroke={pierStroke}
                 strokeWidth="2"
                 strokeDasharray={isEmpty ? '4 3' : undefined}
@@ -174,7 +176,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 x={x}
                 y={deckY + 4}
                 textAnchor="middle"
-                fill={isEmpty ? '#E5ECF6' : '#0B1220'}
+                fill={isEmpty ? '#F8FAFC' : '#0F172A'}
                 fontSize="12"
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight="600"
@@ -185,7 +187,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 x={x}
                 y={pierBottom + 18}
                 textAnchor="middle"
-                fill="#E5ECF6"
+                fill="#F8FAFC"
                 fontSize="13"
                 fontFamily="Source Sans 3, sans-serif"
                 fontWeight="600"
@@ -196,7 +198,7 @@ export function BridgeSvg({ trail = [], isSample = false, onSelectStep }) {
                 x={x}
                 y={pierBottom + 32}
                 textAnchor="middle"
-                fill={isPresent ? '#9FB0CC' : '#FBBF24'}
+                fill={isPresent ? '#CBD5E1' : '#FDE68A'}
                 fontSize="11"
                 fontFamily="Source Sans 3, sans-serif"
               >

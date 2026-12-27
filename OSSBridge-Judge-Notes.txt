@@ -1,0 +1,260 @@
+====================================================================
+OPENSOURCE BRIDGE (OSSBRIDGE) — JUDGE NOTES, WORKING & TESTING GUIDE
+====================================================================
+
+1. ELEVATOR PITCH (30 SECONDS)
+------------------------------
+OpenSource Bridge helps anyone make a good first open-source contribution
+and reduces review work for maintainers.
+Tagline: Better contributors. Happier maintainers.
+Vision: GSoC is one use case. Open source is the ecosystem. OSSBridge is
+the bridge connecting them all.
+
+2. THE PROBLEM
+--------------
+For contributors (students, first-timers, independent devs):
+- Hard to pick a beginner issue that matches actual skills.
+- Hard to know if an issue is already assigned, claimed, or has an open PR.
+- Unclear which files to inspect or how to run tests.
+- PRs stall or get rejected due to missing descriptions, links, or tests.
+
+For maintainers:
+- Repeated triage comments asking for "Fixes #N", tests, and context.
+- Duplicate work on issues someone is already working on.
+- Heavy review burden during peak programmes (GSoC, Hacktoberfest, etc.).
+
+3. ARCHITECTURE & TECH STACK
+----------------------------
+Frontend:  React 19 + Vite (deploy target: Vercel, SPA rewrite in client/vercel.json)
+Backend:   Node.js (ESM) + Express (deploy target: Render, blueprint in render.yaml)
+Database:  MongoDB Atlas via Mongoose (TTL CacheEntry + RepoConfig)
+           -> Automatic bounded in-memory TTL fallback if MONGODB_URI is unset.
+APIs:      - GitHub REST API (public read; optional GITHUB_TOKEN raises 60 -> 5000 req/hr)
+           - OpenRouter Chat Completions API (configurable OPENROUTER_MODEL,
+             default openai/gpt-4o-mini; deterministic fallback if key is absent)
+CI Action: .github/workflows/pr-readiness.yml (read-only, zero secrets, pull_request)
+
+Key design choice: ALL external API calls and secrets stay on the Express
+server. Nothing secret ever reaches the frontend.
+
+4. HOW EVERY FEATURE WORKS
+--------------------------
+A. Discover Projects (POST /api/discover, GET /api/pathways)
+   - Searches live public GitHub repos by keyword, language, topic,
+     difficulty (beginner / intermediate / any), active maintainers
+     (pushed within 90 days), and optional contribution pathway.
+   - Pathways are extensible and optional: General Open Source (default),
+     Independent Projects, GSoC, Outreachy, Hacktoberfest, University
+     Programmes, Organisation Mentorship.
+   - Cached for 30 minutes to protect GitHub rate limits.
+
+B. Find Contributions / Issue Finder (POST /api/repo, POST /api/match)
+   - Validates that URLs strictly belong to github.com.
+   - Excludes pull requests returned by GitHub's /issues endpoint.
+   - Skill matcher sends open issues + student skills inside
+     <untrusted_github_data> delimiters to OpenRouter and returns 3 issues
+     with a reason for each. Falls back to keyword + label scoring if the
+     LLM key is unset or unavailable.
+
+C. Org Match (POST /api/org-match)
+   - Uses a seeded list of 15 real public GitHub organisations
+     (expressjs, pallets, django, scikit-learn, freeCodeCamp, processing,
+     oppia, zulip, nodejs, mdn, excalidraw, sympy, numpy, matplotlib,
+     pytest-dev).
+   - Fetches repo metadata in batches of 5 (15 GitHub requests total,
+     cached for 1 hour).
+   - Simple deterministic rules: primary language match (+4), each
+     matching topic (+3), open issues (+1).
+   - Fetches open "good first issue" issues ONLY for the top 3-5 winners
+     (cached 30 min). Shows matching skills, missing skills, why suggested,
+     and links. Zero invented stats or GSoC participation claims.
+
+D. Grounded Issue Guide (POST /api/issue)
+   - Fetches issue body, comments, README.md, CONTRIBUTING.md, and repo
+     file tree.
+   - Returns: simple explanation, relevant files (labelled "Suggestion to
+     verify"), step-by-step checklist, and testing advice.
+   - Every cited file path is filtered strictly against the actual GitHub
+     file tree. If no match exists, it reports "not found" instead of
+     guessing.
+
+E. "Is this issue still free?" (POST /api/issue-availability)
+   - Checks three signals from GitHub:
+     1. Assignees on the issue.
+     2. Linked open pull requests (via /issues/{num}/timeline cross-references).
+     3. Recent claiming comments ("can I work on this", "please assign", etc.).
+   - Shows "Looks free", "Possibly taken", or "Taken", with evidence and
+     the checked date.
+   - When unsure, drafts a polite copyable comment asking the maintainer.
+     NEVER posts comments automatically to GitHub.
+
+F. Bridge Guide — Chat & Voice Assistant (POST /api/guide-chat)
+   - Fixed bottom ask bar expanding upward on repo and issue pages.
+   - Answers ONLY from fetched README.md, CONTRIBUTING.md, selected issue,
+     comments, and file tree. Cites sources for every repo fact.
+   - If the answer isn't in the docs, says so and drafts a question for
+     the maintainer.
+   - Remembers the last 6 messages. Replies in English, Hindi, or Hinglish.
+   - Browser Web Speech API for voice input/output (Speak / Stop, mute
+     toggle defaulting to muted so it never speaks automatically, strips
+     code blocks and URLs before reading aloud).
+   - Note: Web Speech transcription works best in Chrome or Edge; Brave,
+     Firefox, and embedded preview panes may block it (text chat always
+     works).
+
+G. PR Readiness, Evidence Graph & Maintainer Workspace (POST /api/pr)
+   - Uses 5 deterministic rules (not AI guesswork) to check:
+     1. PR description completeness (configurable min length, default 60).
+     2. Linked issue (e.g. "Fixes #42").
+     3. Tests updated (or docs-only change).
+     4. Docs / notes updated.
+     5. CI status (check-runs and combined status).
+   - AI writes only the concise summary and reviewer focus note.
+   - Shows what is missing and "How to fix" in both the PR screen and the
+     right-side Review Sheet.
+   - Contribution Trail / SVG Bridge visualizes Issue -> Code -> Tests ->
+     Review with solid spans for complete steps and visible dashed gaps
+     for missing/unverified steps.
+   - Maintainer Workspace shows summary, missing info, suggested actions,
+     changed files breakdown, and the 6-node Contribution Evidence Graph
+     (Issue -> Commits -> Code changes -> Tests -> Pull Request -> Review).
+   - Never auto-approves, rejects, or merges pull requests.
+
+H. Per-Repository Configurable Rules (GET/PUT /api/repo-config)
+   - Maintainers can customize rules independently per repository:
+     minDescriptionLength, requireLinkedIssue, requireTests,
+     requireDocsCheck, pathways.
+
+I. Reusable Read-Only GitHub Action (.github/workflows/pr-readiness.yml)
+   - Runs on pull_request (NEVER pull_request_target).
+   - Read-only permissions (contents: read, pull-requests: read).
+   - Uses ZERO secrets and writes a readiness table to the job summary.
+   - Can be dropped into any external GitHub repository in 1 minute.
+
+5. SECURITY & RELIABILITY GUARDRAILS
+------------------------------------
+- Secrets: server/.env holds OPENROUTER_API_KEY, MONGODB_URI, GITHUB_TOKEN.
+  .gitignore blocks .env, server/.env, client/.env, node_modules/, dist/.
+- Prompt injection: all issue, PR, comment, and README text is wrapped in
+  <untrusted_github_data> tags with system instructions to treat it only
+  as data.
+- SSRF prevention: URL parsers allow only github.com/www.github.com and
+  strict [A-Za-z0-9._-] segments. githubRequest rejects any path not
+  starting with '/'.
+- XSS prevention: React escapes all text; zero dangerouslySetInnerHTML,
+  innerHTML, or eval calls in client/src/.
+- CORS: explicit CLIENT_ORIGIN allow-list; wildcard '*' is rejected.
+- Rate limiting: per-IP sliding window — 45 req/min general POST routes,
+  20 req/min AI routes (returns HTTP 429 with Retry-After).
+- Race conditions: request-ID refs in React discard stale responses on
+  double-clicks or fast tab switching.
+- Timeouts: 12s timeout on GitHub API calls; 20s timeout on client fetch.
+- Honest empty states: never fabricates file paths, stats, or live data.
+  Demo data is always clearly labelled "Demo data" / "Demo example".
+
+6. HOW TO RUN LOCALLY
+---------------------
+Terminal 1 (Backend):
+  cd server
+  cp .env.example .env   (add OPENROUTER_API_KEY, optional MONGODB_URI & GITHUB_TOKEN)
+  npm start              (listens on http://localhost:4000)
+
+Terminal 2 (Frontend):
+  cd client
+  npm run dev            (opens http://localhost:5173, proxies /api to 127.0.0.1:4000)
+
+Health check: http://localhost:4000/api/health
+
+7. HOW TO TEST EVERYTHING (STEP-BY-STEP)
+----------------------------------------
+A. Offline Demo Links (no API limits, always work):
+   - Demo repo:  https://github.com/demo/field-notes-cli
+   - Demo PR:    https://github.com/demo/field-notes-cli/pull/63
+   - Issue #42:  Availability = Taken (linked open PR #63)
+   - Issue #51:  Availability = Possibly taken (claiming comment + draft comment)
+   - Issue #48:  Availability = Looks free
+
+B. Live Public GitHub Repos:
+   - https://github.com/expressjs/express
+   - https://github.com/pallets/flask
+   - https://github.com/sindresorhus/got
+   - https://github.com/pytest-dev/pytest
+   - https://github.com/processing/p5.js
+   - For PR readiness: copy any open PR URL from a repo's /pulls tab.
+
+C. Sample Skill Match & Org Match Inputs:
+   - Find Contributions skills: "JavaScript, testing, documentation"
+   - Org Match: Skills "Python, testing" | Interests "math, machine learning"
+   - Org Match: Skills "JavaScript, TypeScript" | Interests "web, documentation"
+
+D. Bridge Guide Test Cases:
+   - Answered by docs: "How do I run tests in this repository?"
+     -> Expect citations (README.md, CONTRIBUTING.md, test files) + next step.
+   - NOT in docs: "Does this project support GraphQL federation with Kubernetes?"
+     -> Expect "couldn't find that" + copyable draft maintainer question.
+   - Hinglish: "Mujhe issue 42 samjhao aur search command kahan se shuru karu batao?"
+     -> Expect Hinglish reply citing issue #42 and src/commands/search.js.
+   - Denied mic: click Speak, deny permission -> shows notice, text chat works.
+
+E. Error-Handling & Validation Tests:
+   - Non-GitHub URL:  https://gitlab.com/owner/repo       -> 400 error + Retry
+   - Missing repo:    https://github.com/onlyowner        -> 400 error + Retry
+   - Issue as PR URL: https://github.com/expressjs/express/issues/1 -> error + Retry
+   - Empty PR URL:    leave blank, click Check pull request -> inline error
+
+F. Automated Checks Already Verified:
+   - npm --prefix client run build  -> passed (dist built cleanly)
+   - node --check on all modified server modules -> passed
+   - Validator fuzz test (repo URLs, PR URLs, issue numbers) -> passed
+   - Rate limiter test (blocks 3rd request when max=2, returns 429) -> passed
+   - Demo availability test (#42 Taken, #51 Possibly taken, #48 Looks free) -> passed
+   - Bridge Guide test (in-docs, not-in-docs draft, Hinglish) -> passed
+   - Frontend secret & unsafe-HTML scan -> zero hits
+
+8. LIKELY JUDGE QUESTIONS & SHORT ANSWERS
+-----------------------------------------
+Q: How do you prevent prompt injection from malicious GitHub issues?
+A: All issue/PR/comment/README text is wrapped in <untrusted_github_data>
+   tags with explicit system instructions to treat it as data only. All
+   API keys stay on the server, never in the prompt. Output file citations
+   are checked against the real GitHub file tree.
+
+Q: Why use rules for PR checks instead of asking the AI?
+A: Pass/fail checks (description length, linked issue, test files, docs,
+   CI status) must be deterministic, fast, and auditable. AI is used only
+   for summarizing the diff and guiding the user.
+
+Q: What happens if OpenRouter or MongoDB is down during a demo?
+A: MongoDB falls back to a bounded in-memory TTL cache. OpenRouter falls
+   back to deterministic keyword matching and grounded text extraction.
+   Demo data is clearly labelled so offline demos stay honest.
+
+Q: How is this different from Good First Issue websites?
+A: Those only list labelled issues. OSSBridge takes you end-to-end:
+   discovers repos & orgs, checks if an issue is actually free, cites
+   verified files, answers questions in English/Hindi/Hinglish, and
+   checks PR readiness before review.
+
+Q: Why don't you auto-approve PRs or detect AI-generated code?
+A: Both create false positives and hurt contributor trust. Maintainers
+   stay in charge of every merge decision.
+
+9. HONEST ROADMAP (PLANNED / NOT BUILT YET)
+-------------------------------------------
+- GitHub App installations & OAuth login (saved portfolios/history)
+- Notifications & mentor escalation inbox
+- Automated duplicate-issue suggestions
+- Repository analytics dashboards
+- Server-side speech-to-text (for Brave/Firefox/blocked networks)
+- Review comment simplifier (plain-language checklist)
+- Explicitly excluded: leaderboards, contributor scores, AI-code detection,
+  and auto-approve / auto-merge.
+
+10. REPOSITORY & DEPLOYMENT
+---------------------------
+GitHub:  https://github.com/Prachi-likhar/OSSBridge (branch: main)
+Backend: Render (uses render.yaml, rootDir: server, health: /api/health)
+Frontend: Vercel (rootDir: client, build: npm run build, output: dist,
+          env: VITE_API_BASE_URL=<render-url>)
+Set Render CLIENT_ORIGIN=<vercel-url> (no trailing slash) after deploying.
+====================================================================

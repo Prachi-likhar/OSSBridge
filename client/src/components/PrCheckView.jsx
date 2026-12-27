@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { ContributionTrail } from './ContributionTrail.jsx';
+import { PrePrCheckView } from './PrePrCheckView.jsx';
 
 const CHECK_STATUS_LABEL = {
   pass: { text: 'Passed', className: 'status-pass' },
-  warn: { text: 'Needs attention', className: 'status-warn' },
-  missing: { text: 'Missing', className: 'status-missing' },
+  not_checked: { text: 'Not checked', className: 'status-warn' },
+  warn: { text: 'Needs fixing', className: 'status-warn' },
+  missing: { text: 'Needs fixing', className: 'status-missing' },
 };
 
 export function PrCheckView({
@@ -17,9 +19,58 @@ export function PrCheckView({
   data,
 }) {
   const [viewMode, setViewMode] = useState('contributor');
+  const [checkMode, setCheckMode] = useState('existing'); // 'existing' | 'pre-pr'
+
+  if (checkMode === 'pre-pr') {
+    return (
+      <div className="pr-view">
+        <div className="view-switch" role="tablist" aria-label="Check mode" style={{ marginTop: 0, marginBottom: '16px' }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={() => setCheckMode('existing')}
+            className="view-tab"
+          >
+            Opened pull request
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            onClick={() => setCheckMode('pre-pr')}
+            className="view-tab view-tab-active"
+          >
+            Check before opening
+          </button>
+        </div>
+        <PrePrCheckView />
+      </div>
+    );
+  }
 
   return (
     <div className="pr-view">
+      <div className="view-switch" role="tablist" aria-label="Check mode" style={{ marginTop: 0, marginBottom: '16px' }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={true}
+          onClick={() => setCheckMode('existing')}
+          className="view-tab view-tab-active"
+        >
+          Opened pull request
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          onClick={() => setCheckMode('pre-pr')}
+          className="view-tab"
+        >
+          Check before opening
+        </button>
+      </div>
       <section className="pr-input-band" aria-labelledby="pr-check-heading">
         <h2 id="pr-check-heading" className="page-section-title">Pull request readiness check</h2>
         <p className="section-sub">

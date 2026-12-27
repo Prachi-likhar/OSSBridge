@@ -326,3 +326,122 @@ export async function fetchPrBundle(owner, repo, prNumber) {
     linkedIssue,
   };
 }
+
+export async function fetchCompareBundle(owner, repo, base, head, draftTitle = '', draftBody = '') {
+  const encodedBase = encodeURIComponent(base);
+  const encodedHead = encodeURIComponent(head);
+  const compareJson = await githubRequest(
+    `/repos/${owner}/${repo}/compare/${encodedBase}...${encodedHead}`
+  );
+
+  const rawFiles = Array.isArray(compareJson.files) ? compareJson.files : [];
+  // GitHub Compare API caps returned files at 300.
+  const filesTruncated = rawFiles.length >= 300;
+  const commits = Array.isArray(compareJson.commits) ? compareJson.commits : [];
+  const headCommit = commits.length > 0 ? commits[commits.length - 1] : null;
+  const headSha = headCommit?.sha || null;
+
+  let checks = [];
+  let combinedState = 'not_checked';
+
+  if (headSha) {
+    const [checkRunsJson, shaStatusJson] = await Promise.all([
+      githubRequest(`/repos/${owner}/${repo}/commits/${headSha}/check-runs?per_page=50`, { allow404: true, allow409: true }),
+      githubRequest(`/repos/${owner}/${repo}/commits/${headSha}/status`, { allow404: true, allow409: true }),
+    ]);
+
+    if (checkRunsJson && Array.isArray(checkRunsJson.check_runs)) {
+      checks = checkRunsJson.check_runs.map((run) => ({
+        name: run.name,
+        status: run.status,
+        conclusion: run.conclusion || (run.status === 'completed' ? 'neutral' : 'pending'),
+        url: run.html_url || '',
+      }));
+    }
+
+    if (shaStatusJson && Array.isArray(shaStatusJson.statuses)) {
+      for (const st of shaStatusJson.statuses) {
+        checks.push({
+          name: st.context || 'status check',
+          status: st.state === 'pending' ? 'in_progress' : 'completed',
+          conclusion: st.state === 'success' ? 'success' : st.state === 'pending' ? 'pending' : 'failure',
+          url: st.target_url || '',
+        });
+      }
+      if (shaStatusJson.statuses.length > 0 && shaStatusJson.state) {
+        combinedState = shaStatusJson.state;
+      }
+    }
+  }
+
+  const safeTitle = sanitizeText(draftTitle, 260);
+  const safeBody = sanitizeText(draftBody, 6000);
+  const linkedIssueNumber = extractLinkedIssueNumber(`${safeTitle}\n${safeBody}`);
+  let linkedIssue = null;
+  if (linkedIssueNumber) {
+    const issueJson = await githubRequest(`/repos/${owner}/${repo}/issues/${linkedIssueNumber}`, {
+      allow404: true,
+      allow409: true,
+    });
+    if (issueJson && !issueJson.pull_request) {
+      linkedIssue = normalizeIssue(issueJson);
+    }
+  }
+
+  const additions = rawFiles.reduce((sum, f) => sum + (f.additions || 0), 0);
+  const deletions = rawFiles.reduce((sum, f) => sum + (f.deletions || 0), 0);
+
+  return {
+    isDemo: false,
+    repo: {
+      owner,
+      name: repo,
+      fullName: `${owner}/${repo}`,
+      htmlUrl: `https://github.com/${owner}/${repo}`,
+    },
+    compare: {
+      base,
+      head,
+      htmlUrl: compareJson.html_url || `https://github.com/${owner}/${repo}/compare/${base}...${head}`,
+      status: compareJson.status || 'diverged',
+      aheadBy: compareJson.ahead_by || commits.length,
+      behindBy: compareJson.behind_by || 0,
+      totalCommits: compareJson.total_commits || commits.length,
+      filesTruncated,
+      filesReturnedCount: rawFiles.length,
+      headSha: headSha ? headSha.slice(0, 7) : null,
+    },
+    draftPr: {
+      number: 0,
+      title: safeTitle || '(Untitled draft PR)',
+      body: safeBody,
+      state: 'draft',
+      draft: true,
+      htmlUrl: compareJson.html_url || `https://github.com/${owner}/${repo}/compare/${base}...${head}`,
+      author: headCommit?.author?.login || headCommit?.commit?.author?.name || 'contributor',
+      baseBranch: base,
+      headBranch: head,
+      additions,
+      deletions,
+      changedFilesCount: rawFiles.length,
+      commitsCount: compareJson.total_commits || commits.length,
+      files: rawFiles.map((f) => ({
+        filename: f.filename,
+        status: f.status,
+        additions: f.additions || 0,
+        deletions: f.deletions || 0,
+        changes: f.changes || 0,
+      })),
+      commits: commits.slice(0, 30).map((c) => ({
+        sha: (c.sha || '').slice(0, 7),
+        message: sanitizeText((c.commit?.message || '').split('\n')[0], 180),
+        author: c.author?.login || c.commit?.author?.name || 'unknown',
+      })),
+      reviews: [],
+      checks,
+      combinedState,
+      linkedIssueNumber,
+    },
+    linkedIssue,
+  };
+}

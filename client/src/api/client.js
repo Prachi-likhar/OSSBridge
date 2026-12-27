@@ -83,6 +83,13 @@ export function checkPullRequest(url) {
   });
 }
 
+export function checkBeforeOpeningPr({ url, title, body }) {
+  return request('/api/pre-pr-check', {
+    method: 'POST',
+    body: JSON.stringify({ url, title, body }),
+  });
+}
+
 export function askBridgeGuide(payload) {
   return request('/api/guide-chat', {
     method: 'POST',

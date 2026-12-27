@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { demoRepoData, DEMO_OWNER, DEMO_REPO, getDemoIssue, getDemoPr } from '../data/demoRepo.js';
 import { CONTRIBUTION_PATHWAYS } from '../data/pathways.js';
@@ -7,7 +8,13 @@ import { checkLiveIssueAvailability, getDemoIssueAvailability } from '../service
 import { withCache } from '../services/cache.js';
 import { getDbStatus } from '../services/db.js';
 import { discoverRepositories } from '../services/discovery.js';
-import { fetchIssueBundle, fetchPrBundle, fetchRepoBundle } from '../services/github.js';
+import {
+  extractLinkedIssueNumber,
+  fetchCompareBundle,
+  fetchIssueBundle,
+  fetchPrBundle,
+  fetchRepoBundle,
+} from '../services/github.js';
 import {
   answerBridgeGuide,
   generateIssueGuide,
@@ -17,6 +24,7 @@ import {
 import { findMatchingOrgs } from '../services/orgMatch.js';
 import { evaluatePrReadiness } from '../services/rules.js';
 import {
+  parseGitHubCompareUrl,
   parseGitHubPrUrl,
   parseGitHubRepoUrl,
   parseIssueNumber,
@@ -395,6 +403,84 @@ apiRouter.post('/guide-chat', aiRateLimit, async (req, res) => {
   } catch (err) {
     const status = err.status || 400;
     return res.status(status).json({ error: err.message || 'Bridge Guide could not answer right now.' });
+  }
+});
+
+// Feature 1: Check before opening a PR (compare link + draft title/description)
+apiRouter.post('/pre-pr-check', apiRateLimit, async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    const draftTitle = sanitizeText(req.body?.title || '', 260);
+    const draftBody = sanitizeText(req.body?.body || '', 6000);
+
+    if (isDemoUrl(rawUrl)) {
+      const demoPr = getDemoPr(63);
+      const linkedIssueNumber = extractLinkedIssueNumber(`${draftTitle}\n${draftBody}`);
+      const linkedIssue = linkedIssueNumber ? getDemoIssue(linkedIssueNumber) : null;
+      const customRules = await getRepoConfig(demoRepoData.repo.fullName);
+      const draftPr = {
+        ...demoPr,
+        number: 0,
+        title: draftTitle || demoPr.title,
+        body: draftBody,
+        checks: [], // Demonstrate "Not checked" honestly when no CI results exist
+        linkedIssueNumber,
+      };
+      const readiness = evaluatePrReadiness(draftPr, linkedIssue, customRules);
+      return res.json({
+        isDemo: true,
+        demoLabel: 'Demo data — offline compare example with no CI runs yet.',
+        repo: demoRepoData.repo,
+        compare: {
+          base: 'main',
+          head: 'ananya-student:fix/empty-search-query',
+          htmlUrl: 'https://github.com/demo/field-notes-cli/compare/main...ananya-student:fix/empty-search-query',
+          aheadBy: 2,
+          behindBy: 0,
+          totalCommits: 2,
+          filesTruncated: false,
+          filesReturnedCount: demoPr.files.length,
+          headSha: 'e4f5g6h',
+        },
+        readiness,
+        cached: false,
+      });
+    }
+
+    const { owner, repo, base, head } = parseGitHubCompareUrl(rawUrl);
+    const repoFullName = `${owner}/${repo}`;
+    const customRules = await getRepoConfig(repoFullName);
+    const draftHash = crypto
+      .createHash('sha1')
+      .update(`${draftTitle}\n---\n${draftBody}\n---\n${JSON.stringify(customRules)}`)
+      .digest('hex')
+      .slice(0, 12);
+    const cacheKey = `pre-pr:${owner.toLowerCase()}/${repo.toLowerCase()}:${base}...${head}:${draftHash}`;
+
+    const result = await withCache(
+      cacheKey,
+      'pre-pr',
+      async () => {
+        const bundle = await fetchCompareBundle(owner, repo, base, head, draftTitle, draftBody);
+        const readiness = evaluatePrReadiness(bundle.draftPr, bundle.linkedIssue, customRules);
+        return {
+          repo: bundle.repo,
+          compare: bundle.compare,
+          readiness,
+        };
+      },
+      300
+    );
+
+    return res.json({
+      isDemo: false,
+      ...result.data,
+      cached: result.cached,
+      cacheSource: result.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not check compare link.' });
   }
 });
 
