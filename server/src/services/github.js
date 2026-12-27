@@ -40,8 +40,8 @@ export async function githubRequest(path, { allow404 = false, allow409 = false }
       res.status === 404
         ? 'Repository, issue, or pull request not found (or it is private).'
         : res.status === 409
-        ? 'This GitHub repository appears to be empty (no commits yet).'
-        : `GitHub API returned status ${res.status}.`
+          ? 'This GitHub repository appears to be empty (no commits yet).'
+          : `GitHub API returned status ${res.status}.`
     );
     err.status = res.status;
     throw err;
@@ -61,6 +61,25 @@ export async function fetchReadmeExcerpt(owner, repo) {
   } catch {
     return '';
   }
+}
+
+export async function fetchContributingExcerpt(owner, repo) {
+  const candidates = ['CONTRIBUTING.md', '.github/CONTRIBUTING.md', 'docs/CONTRIBUTING.md'];
+  for (const path of candidates) {
+    const file = await githubRequest(`/repos/${owner}/${repo}/contents/${path}`, {
+      allow404: true,
+      allow409: true,
+    });
+    if (file && file.content) {
+      try {
+        const decoded = Buffer.from(file.content, 'base64').toString('utf8');
+        return sanitizeText(decoded, 2800);
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
 }
 
 export async function fetchFileTree(owner, repo, branch = 'HEAD') {
@@ -96,10 +115,11 @@ export function normalizeIssue(issue) {
 }
 
 export async function fetchRepoBundle(owner, repo) {
-  const [repoJson, rawIssues, readmeExcerpt] = await Promise.all([
+  const [repoJson, rawIssues, readmeExcerpt, contributingExcerpt] = await Promise.all([
     githubRequest(`/repos/${owner}/${repo}`),
     githubRequest(`/repos/${owner}/${repo}/issues?state=open&per_page=35&sort=updated`),
     fetchReadmeExcerpt(owner, repo),
+    fetchContributingExcerpt(owner, repo),
   ]);
 
   const defaultBranch = repoJson.default_branch || 'main';
@@ -126,16 +146,18 @@ export async function fetchRepoBundle(owner, repo) {
     },
     issues,
     readmeExcerpt,
+    contributingExcerpt,
     fileTree,
   };
 }
 
 export async function fetchIssueBundle(owner, repo, issueNumber) {
-  const [repoJson, issueJson, rawComments, readmeExcerpt] = await Promise.all([
+  const [repoJson, issueJson, rawComments, readmeExcerpt, contributingExcerpt] = await Promise.all([
     githubRequest(`/repos/${owner}/${repo}`),
     githubRequest(`/repos/${owner}/${repo}/issues/${issueNumber}`),
     githubRequest(`/repos/${owner}/${repo}/issues/${issueNumber}/comments?per_page=15`, { allow404: true }),
     fetchReadmeExcerpt(owner, repo),
+    fetchContributingExcerpt(owner, repo),
   ]);
 
   if (issueJson.pull_request) {
@@ -166,6 +188,7 @@ export async function fetchIssueBundle(owner, repo, issueNumber) {
       })),
     },
     readmeExcerpt,
+    contributingExcerpt,
     fileTree,
   };
 }

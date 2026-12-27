@@ -13,6 +13,7 @@ export function IssueList({
   matchError,
   matchResult,
   onOpenIssue,
+  onOpenOrgMatch,
   cacheMeta,
 }) {
   return (
@@ -69,6 +70,15 @@ export function IssueList({
           {matchError && (
             <p className="error-note" role="alert">
               {matchError}
+            </p>
+          )}
+
+          {onOpenOrgMatch && (
+            <p className="after-step-link">
+              Not sure which repository to start with?{' '}
+              <button type="button" onClick={onOpenOrgMatch} className="text-link">
+                Try Org match (3 to 5 GitHub organisations from our seeded list)
+              </button>
             </p>
           )}
 

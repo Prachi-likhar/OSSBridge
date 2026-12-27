@@ -47,6 +47,12 @@ A lightweight command-line tool that indexes Markdown study notes in a local fol
 ## Development
 Run \`npm test\` to execute the Node test runner suite (\`node --test\`).
 See \`CONTRIBUTING.md\` for branch naming and PR checklist conventions.`,
+  contributingExcerpt: `# Contributing to Field Notes CLI
+
+- Create a feature branch from \`main\` (for example, \`fix/empty-search-query\`).
+- Keep each pull request focused on a single issue and link it with \`Fixes #<number>\`.
+- Run \`npm test\` before opening a pull request and paste the result in the PR description.
+- Add or update unit tests inside \`tests/\` whenever you change behavior in \`src/\`.`,
   issues: [
     {
       number: 42,

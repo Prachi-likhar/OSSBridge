@@ -6,16 +6,19 @@ import {
   loadIssueGuide,
   loadRepository,
   matchIssues,
+  matchOrganisations,
 } from './api/client.js';
+import { BridgeGuide } from './components/BridgeGuide.jsx';
 import { IssueGuideView } from './components/IssueGuideView.jsx';
 import { IssueList } from './components/IssueList.jsx';
+import { OrgMatchView } from './components/OrgMatchView.jsx';
 import { PrCheckView } from './components/PrCheckView.jsx';
 
 const DEMO_REPO_URL = 'https://github.com/demo/field-notes-cli';
 const DEMO_PR_URL = 'https://github.com/demo/field-notes-cli/pull/63';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('repo'); // 'repo' | 'issue' | 'pr'
+  const [activeTab, setActiveTab] = useState('repo'); // 'repo' | 'org' | 'issue' | 'pr'
   const [health, setHealth] = useState(null);
 
   // Step 1: Repo state
@@ -30,6 +33,16 @@ export default function App() {
   const [matching, setMatching] = useState(false);
   const [matchError, setMatchError] = useState('');
   const [matchResult, setMatchResult] = useState(null);
+
+  // After Step 2: Org Match state
+  const [orgSkills, setOrgSkills] = useState('JavaScript, Python');
+  const [orgInterests, setOrgInterests] = useState('web, documentation, testing');
+  const [orgLoading, setOrgLoading] = useState(false);
+  const [orgError, setOrgError] = useState('');
+  const [orgData, setOrgData] = useState(null);
+
+  // Bridge Guide drawer state (available on repo and issue pages)
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Step 3: Issue guide state
   const [issueData, setIssueData] = useState(null);
@@ -127,6 +140,42 @@ export default function App() {
     }
   }
 
+  async function handleOrgMatchSubmit(e) {
+    e.preventDefault();
+    setOrgLoading(true);
+    setOrgError('');
+    try {
+      const result = await matchOrganisations(orgSkills, orgInterests);
+      setOrgData(result);
+    } catch (err) {
+      setOrgError(err.message || 'Could not match organisations.');
+    } finally {
+      setOrgLoading(false);
+    }
+  }
+
+  async function handleInspectOrgRepo(url) {
+    setRepoUrl(url);
+    setRepoLoading(true);
+    setRepoError('');
+    setMatchResult(null);
+    setMatchError('');
+    setActiveTab('repo');
+    try {
+      const data = await loadRepository(url);
+      setRepoData(data);
+      setActiveRepoUrl(data.isDemo ? DEMO_REPO_URL : data.repo.htmlUrl);
+    } catch (err) {
+      setRepoError(err.message || 'Could not load repository.');
+    } finally {
+      setRepoLoading(false);
+    }
+  }
+
+  function openOrgMatchTab() {
+    setActiveTab('org');
+  }
+
   async function handleOpenIssue(issueNumber) {
     setActiveTab('issue');
     setIssueLoading(true);
@@ -193,6 +242,13 @@ export default function App() {
             className={`nav-tab ${activeTab === 'repo' || activeTab === 'issue' ? 'nav-tab-active' : ''}`}
           >
             Issue finder
+          </button>
+          <button
+            type="button"
+            onClick={openOrgMatchTab}
+            className={`nav-tab ${activeTab === 'org' ? 'nav-tab-active' : ''}`}
+          >
+            Org match
           </button>
           <button
             type="button"
@@ -280,10 +336,25 @@ export default function App() {
                 matchError={matchError}
                 matchResult={matchResult}
                 onOpenIssue={handleOpenIssue}
+                onOpenOrgMatch={openOrgMatchTab}
                 cacheMeta={{ cached: repoData.cached, cacheSource: repoData.cacheSource }}
               />
             )}
           </>
+        )}
+
+        {activeTab === 'org' && (
+          <OrgMatchView
+            skills={orgSkills}
+            interests={orgInterests}
+            onSkillsChange={setOrgSkills}
+            onInterestsChange={setOrgInterests}
+            onSubmit={handleOrgMatchSubmit}
+            loading={orgLoading}
+            error={orgError}
+            data={orgData}
+            onInspectRepo={handleInspectOrgRepo}
+          />
         )}
 
         {activeTab === 'issue' && (
@@ -317,6 +388,17 @@ export default function App() {
             : 'API status unavailable'}
         </span>
       </footer>
+
+      {(activeTab === 'repo' || activeTab === 'issue') && repoData && (
+        <BridgeGuide
+          isOpen={guideOpen}
+          onToggle={() => setGuideOpen((open) => !open)}
+          repoUrl={activeRepoUrl}
+          repoFullName={activeTab === 'issue' && issueData ? issueData.repo.fullName : repoData.repo.fullName}
+          issueNumber={activeTab === 'issue' && issueData ? issueData.issue.number : null}
+          issueTitle={activeTab === 'issue' && issueData ? issueData.issue.title : null}
+        />
+      )}
     </div>
   );
 }

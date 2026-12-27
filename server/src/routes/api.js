@@ -3,7 +3,13 @@ import { demoRepoData, DEMO_OWNER, DEMO_REPO, getDemoIssue, getDemoPr } from '..
 import { withCache } from '../services/cache.js';
 import { getDbStatus } from '../services/db.js';
 import { fetchIssueBundle, fetchPrBundle, fetchRepoBundle } from '../services/github.js';
-import { generateIssueGuide, recommendIssues, summarizePrForReview } from '../services/openrouter.js';
+import {
+  answerBridgeGuide,
+  generateIssueGuide,
+  recommendIssues,
+  summarizePrForReview,
+} from '../services/openrouter.js';
+import { findMatchingOrgs } from '../services/orgMatch.js';
 import { evaluatePrReadiness } from '../services/rules.js';
 import {
   parseGitHubPrUrl,
@@ -135,6 +141,20 @@ apiRouter.post('/match', async (req, res) => {
   }
 });
 
+// After Step 2: Org Match (3 to 5 suitable GitHub organisations from seeded list)
+apiRouter.post('/org-match', async (req, res) => {
+  try {
+    const skills = sanitizeText(req.body?.skills || '', 300);
+    const interests = sanitizeText(req.body?.interests || '', 300);
+
+    const result = await findMatchingOrgs({ skills, interests });
+    return res.json(result);
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not match organisations.' });
+  }
+});
+
 // Step 3: Issue guide (simple explanation, likely files, checklist, testing advice)
 apiRouter.post('/issue', async (req, res) => {
   try {
@@ -189,6 +209,91 @@ apiRouter.post('/issue', async (req, res) => {
   } catch (err) {
     const status = err.status || 400;
     return res.status(status).json({ error: err.message || 'Could not load issue guide.' });
+  }
+});
+
+// Bridge Guide: grounded chat & voice assistant on repo and issue pages
+apiRouter.post('/guide-chat', async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    const question = sanitizeText(req.body?.question || '', 600);
+    const preferredLanguage = req.body?.language === 'hi' ? 'hi' : 'en';
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+    const issueNumberRaw = req.body?.issueNumber;
+
+    if (!question || question.length < 2) {
+      return res.status(400).json({ error: 'Type or speak a question first.' });
+    }
+
+    if (isDemoUrl(rawUrl)) {
+      const issue = issueNumberRaw ? getDemoIssue(Number(issueNumberRaw)) : null;
+      const reply = await answerBridgeGuide({
+        repo: demoRepoData.repo,
+        issue,
+        readmeExcerpt: demoRepoData.readmeExcerpt,
+        contributingExcerpt: demoRepoData.contributingExcerpt || '',
+        fileTree: demoRepoData.fileTree,
+        question,
+        history,
+        preferredLanguage,
+      });
+      return res.json({
+        isDemo: true,
+        repoFullName: demoRepoData.repo.fullName,
+        issueNumber: issue ? issue.number : null,
+        ...reply,
+      });
+    }
+
+    const { owner, repo } = parseGitHubRepoUrl(rawUrl);
+    if (issueNumberRaw) {
+      const issueNumber = parseIssueNumber(issueNumberRaw);
+      const cacheKey = `issue-bundle:${owner.toLowerCase()}/${repo.toLowerCase()}#${issueNumber}`;
+      const bundled = await withCache(
+        cacheKey,
+        'issue-bundle',
+        () => fetchIssueBundle(owner, repo, issueNumber),
+        900
+      );
+      const reply = await answerBridgeGuide({
+        repo: bundled.data.repo,
+        issue: bundled.data.issue,
+        readmeExcerpt: bundled.data.readmeExcerpt || '',
+        contributingExcerpt: bundled.data.contributingExcerpt || '',
+        fileTree: bundled.data.fileTree || [],
+        question,
+        history,
+        preferredLanguage,
+      });
+      return res.json({
+        isDemo: false,
+        repoFullName: bundled.data.repo.fullName,
+        issueNumber,
+        ...reply,
+      });
+    }
+
+    const repoKey = `repo:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+    const repoCached = await withCache(repoKey, 'repo', () => fetchRepoBundle(owner, repo));
+    const reply = await answerBridgeGuide({
+      repo: repoCached.data.repo,
+      issue: null,
+      readmeExcerpt: repoCached.data.readmeExcerpt || '',
+      contributingExcerpt: repoCached.data.contributingExcerpt || '',
+      fileTree: repoCached.data.fileTree || [],
+      question,
+      history,
+      preferredLanguage,
+    });
+    return res.json({
+      isDemo: false,
+      repoFullName: repoCached.data.repo.fullName,
+      issueNumber: null,
+      ...reply,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Bridge Guide could not answer right now.' });
   }
 });
 

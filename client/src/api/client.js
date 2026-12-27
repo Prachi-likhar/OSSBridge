@@ -53,6 +53,13 @@ export function matchIssues(url, skills) {
   });
 }
 
+export function matchOrganisations(skills, interests) {
+  return request('/api/org-match', {
+    method: 'POST',
+    body: JSON.stringify({ skills, interests }),
+  });
+}
+
 export function loadIssueGuide(url, issueNumber) {
   return request('/api/issue', {
     method: 'POST',
@@ -64,5 +71,12 @@ export function checkPullRequest(url) {
   return request('/api/pr', {
     method: 'POST',
     body: JSON.stringify({ url }),
+  });
+}
+
+export function askBridgeGuide(payload) {
+  return request('/api/guide-chat', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
