@@ -1,13 +1,22 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+      signal: options.signal || AbortSignal.timeout(20000),
+      ...options,
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new Error('Request timed out. The server took too long to respond — please retry.');
+    }
+    throw new Error('Network error. Check that the API server is running and try again.');
+  }
 
   let data = null;
   try {
@@ -78,5 +87,34 @@ export function askBridgeGuide(payload) {
   return request('/api/guide-chat', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function checkIssueAvailability(url, issueNumber) {
+  return request('/api/issue-availability', {
+    method: 'POST',
+    body: JSON.stringify({ url, issueNumber }),
+  });
+}
+
+export function fetchPathways() {
+  return request('/api/pathways');
+}
+
+export function discoverRepositories(filters) {
+  return request('/api/discover', {
+    method: 'POST',
+    body: JSON.stringify(filters),
+  });
+}
+
+export function fetchRepoConfig(repoFullName) {
+  return request(`/api/repo-config?repo=${encodeURIComponent(repoFullName)}`);
+}
+
+export function saveRepoConfig(repoFullName, rules) {
+  return request('/api/repo-config', {
+    method: 'PUT',
+    body: JSON.stringify({ repo: repoFullName, rules }),
   });
 }

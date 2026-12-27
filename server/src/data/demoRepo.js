@@ -144,6 +144,11 @@ When \`process.env.NO_COLOR\` is set to a non-empty value, color helpers should 
           createdAt: '2026-12-17T07:55:00Z',
           body: 'Follow the no-color.org convention: any non-empty value disables ANSI output.',
         },
+        {
+          author: 'neha-student',
+          createdAt: '2026-12-19T14:10:00Z',
+          body: 'Hi, can I work on this? I would like to add the NO_COLOR check and a small test.',
+        },
       ],
     },
     {

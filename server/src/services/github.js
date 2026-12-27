@@ -15,10 +15,27 @@ function buildHeaders() {
 }
 
 export async function githubRequest(path, { allow404 = false, allow409 = false } = {}) {
-  const res = await fetch(`${GITHUB_API}${path}`, {
-    headers: buildHeaders(),
-    signal: AbortSignal.timeout(12000),
-  });
+  if (typeof path !== 'string' || !path.startsWith('/')) {
+    const badPathErr = new Error('Invalid GitHub API path.');
+    badPathErr.status = 400;
+    throw badPathErr;
+  }
+  let res;
+  try {
+    res = await fetch(`${GITHUB_API}${path}`, {
+      headers: buildHeaders(),
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      const timeoutErr = new Error('GitHub API request timed out. Please retry or use the demo repository.');
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    const netErr = new Error('Could not reach the GitHub API right now. Check your network connection or use the demo repository.');
+    netErr.status = 502;
+    throw netErr;
+  }
 
   if ((allow404 && res.status === 404) || (allow409 && res.status === 409)) {
     return null;

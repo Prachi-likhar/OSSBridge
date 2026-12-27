@@ -1,19 +1,28 @@
-# OpenSource Bridge
+# OpenSource Bridge (OSSBridge)
 
-**Better contributors. Happier maintainers.**
+**GSoC is one use case. Open source is the ecosystem. OSSBridge is the bridge connecting them all.**
 
-OpenSource Bridge helps students make a well-prepared first open-source contribution and gives maintainers a concise, rule-checked pull request view before they spend time reviewing.
+OpenSource Bridge is a universal open-source collaboration platform for first-time contributors, students, independent developers, non-profits, and maintainers. Contribution programmes (General Open Source, Google Summer of Code, Outreachy, Hacktoberfest, University programmes, Organisation Mentorship) are optional, configurable pathways rather than limitations.
 
 ## What works today
 
-1. **Repository issue finder** — Paste any public GitHub repository URL (`https://github.com/owner/repo`) to list its open issues (pull requests are excluded).
-2. **Skill-based matching** — Enter skills or interests (e.g. `JavaScript, testing, docs`) to get 3 suitable issues with a short reason for each.
-3. **Grounded issue guide** — Simple explanation, likely files cited strictly from the repository tree (says **not found** instead of guessing), step-by-step checklist, and testing advice.
-4. **PR readiness check** — Paste a public PR URL to run deterministic rule checks across description, linked issue, tests, docs, and CI status, paired with a concise summary and exact fixes for missing items.
-5. **Maintainer view** — Switch from contributor checklist to maintainer view for a PR summary, missing information list, suggested next actions, and changed files breakdown.
-6. **Contribution trail** — Visualizes `Issue → Code changes → Tests → Review`. Empty or missing steps stay visibly dashed and unrecorded rather than being guessed.
-7. **Read-only GitHub Action** — `.github/workflows/pr-readiness.yml` runs on `pull_request` with `contents: read` and `pull-requests: read` permissions and zero secrets, writing the report to the job summary. It never uses `pull_request_target`.
-8. **Clearly labelled demo fallback** — Loads `demo/field-notes-cli` and PR `#63` on first visit (labelled **Demo data**) so every screen works offline or without API keys.
+1. **Discover Projects (`POST /api/discover`, `GET /api/pathways`)** — Search public GitHub repositories by keyword, language, topic, difficulty (`beginner` / `intermediate` / `any`), active-maintainer filter, and optional contribution pathway.
+2. **Find Contributions (`POST /api/repo`, `POST /api/match`)** — Paste any public GitHub repository URL (`https://github.com/owner/repo`) to list its open issues (pull requests excluded) and match 3 suitable issues to your skills with reasons.
+3. **Org Match (`POST /api/org-match`)** — Enter skills and interests to find 3–5 matching GitHub organisations from a seeded list of 15 well-known repos, with matching skills, missing skills, live open beginner issues, and transparent matching rules (no invented stats or programme claims).
+4. **Grounded issue guide & "Is this issue still free?" (`POST /api/issue`, `POST /api/issue-availability`)** — Simple explanation, relevant files cited strictly from the repo tree (says **not found** instead of guessing), checklist, testing advice, and an availability check (assignees, linked open PRs, claiming comments) with a copyable draft comment when unsure (never posts to GitHub).
+5. **Bridge Guide (`POST /api/guide-chat`)** — Chat & voice assistant on repo and issue pages answering strictly from `README.md`, `CONTRIBUTING.md`, selected issue/comments, and fetched files in English, Hindi, or Hinglish.
+6. **PR readiness, Contribution Evidence Graph & Maintainer Workspace (`POST /api/pr`)** — Paste a PR URL to run 5 configurable rule checks (description, linked issue, tests, docs, CI status), view the evidence graph (`Issue → Commits → Code changes → Tests → Pull Request → Review`), missing items + fixes, and maintainer suggested actions.
+7. **Per-repository configurable rules (`GET/PUT /api/repo-config`)** — Maintainers can customize minimum PR description length, linked issue, test, and doc requirements independently per repository (MongoDB Atlas with in-memory fallback).
+8. **Reusable read-only GitHub Action** — `.github/workflows/pr-readiness.yml` runs on `pull_request` with `contents: read` and `pull-requests: read` and zero secrets, writing the report to the job summary. Never uses `pull_request_target` and never auto-approves, rejects, or merges.
+9. **Clearly labelled demo fallback** — Loads `demo/field-notes-cli` and PR `#63` (labelled **Demo data**) so every screen works offline or without API keys.
+
+## Installing the GitHub Action in any repository
+
+Copy `.github/workflows/pr-readiness.yml` into your repository at `.github/workflows/pr-readiness.yml`. It requires:
+- **No secrets**
+- **No dashboard connection**
+- **Read-only permissions** (`contents: read`, `pull-requests: read`)
+- Triggers safely on `pull_request` (never `pull_request_target`)
 
 ## Stack
 

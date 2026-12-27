@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   checkPullRequest,
   fetchDemoBundle,
@@ -9,17 +9,85 @@ import {
   matchOrganisations,
 } from './api/client.js';
 import { BridgeGuide } from './components/BridgeGuide.jsx';
+import { BridgeSvg } from './components/BridgeSvg.jsx';
+import { DiscoverView } from './components/DiscoverView.jsx';
 import { IssueGuideView } from './components/IssueGuideView.jsx';
 import { IssueList } from './components/IssueList.jsx';
 import { OrgMatchView } from './components/OrgMatchView.jsx';
 import { PrCheckView } from './components/PrCheckView.jsx';
+import { ReviewSheet } from './components/ReviewSheet.jsx';
 
 const DEMO_REPO_URL = 'https://github.com/demo/field-notes-cli';
 const DEMO_PR_URL = 'https://github.com/demo/field-notes-cli/pull/63';
 
+const SAMPLE_TRAIL = [
+  {
+    id: 'issue',
+    title: 'Issue',
+    state: 'present',
+    detail: 'Pick an open issue with clear scope and reproduction steps.',
+    meta: 'Step 1',
+    url: '',
+  },
+  {
+    id: 'code',
+    title: 'Code',
+    state: 'present',
+    detail: 'Make a focused change touching the cited files.',
+    meta: 'Step 2',
+    url: '',
+  },
+  {
+    id: 'tests',
+    title: 'Tests',
+    state: 'partial',
+    detail: 'Run the test suite and record verification steps.',
+    meta: 'Step 3',
+    url: '',
+  },
+  {
+    id: 'review',
+    title: 'Review',
+    state: 'empty',
+    detail: 'Open a PR and wait for maintainer feedback.',
+    meta: 'Pending',
+    url: '',
+  },
+];
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState('repo'); // 'repo' | 'org' | 'issue' | 'pr'
+  const [activeTab, setActiveTabState] = useState(() => {
+    const hash = window.location.hash.replace('#', '');
+    return ['repo', 'discover', 'org', 'pr'].includes(hash) ? hash : 'repo';
+  }); // 'repo' | 'discover' | 'org' | 'issue' | 'pr'
   const [health, setHealth] = useState(null);
+
+  const repoReqIdRef = useRef(0);
+  const issueReqIdRef = useRef(0);
+  const prReqIdRef = useRef(0);
+
+  function setActiveTab(tab) {
+    setActiveTabState(tab);
+    const nextHash = `#${tab}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState({ tab }, '', nextHash);
+    }
+  }
+
+  useEffect(() => {
+    function handlePopState() {
+      const hash = window.location.hash.replace('#', '');
+      if (hash === 'discover' || hash === 'org' || hash === 'pr') {
+        setActiveTabState(hash);
+      } else if (hash === 'issue') {
+        setActiveTabState('issue');
+      } else {
+        setActiveTabState('repo');
+      }
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Step 1: Repo state
   const [repoUrl, setRepoUrl] = useState(DEMO_REPO_URL);
@@ -92,6 +160,7 @@ export default function App() {
 
   async function handleLoadRepo(e) {
     e.preventDefault();
+    const reqId = ++repoReqIdRef.current;
     setRepoLoading(true);
     setRepoError('');
     setMatchResult(null);
@@ -99,16 +168,21 @@ export default function App() {
     setActiveTab('repo');
     try {
       const data = await loadRepository(repoUrl);
+      if (reqId !== repoReqIdRef.current) return;
       setRepoData(data);
       setActiveRepoUrl(data.isDemo ? DEMO_REPO_URL : data.repo.htmlUrl);
     } catch (err) {
+      if (reqId !== repoReqIdRef.current) return;
       setRepoError(err.message || 'Could not load repository.');
     } finally {
-      setRepoLoading(false);
+      if (reqId === repoReqIdRef.current) {
+        setRepoLoading(false);
+      }
     }
   }
 
   async function handleUseDemoRepo() {
+    const reqId = ++repoReqIdRef.current;
     setRepoUrl(DEMO_REPO_URL);
     setRepoLoading(true);
     setRepoError('');
@@ -117,12 +191,16 @@ export default function App() {
     setActiveTab('repo');
     try {
       const data = await loadRepository(DEMO_REPO_URL);
+      if (reqId !== repoReqIdRef.current) return;
       setRepoData(data);
       setActiveRepoUrl(DEMO_REPO_URL);
     } catch (err) {
+      if (reqId !== repoReqIdRef.current) return;
       setRepoError(err.message || 'Could not load demo repository.');
     } finally {
-      setRepoLoading(false);
+      if (reqId === repoReqIdRef.current) {
+        setRepoLoading(false);
+      }
     }
   }
 
@@ -177,30 +255,40 @@ export default function App() {
   }
 
   async function handleOpenIssue(issueNumber) {
+    const reqId = ++issueReqIdRef.current;
     setActiveTab('issue');
     setIssueLoading(true);
     setIssueError('');
     setIssueData(null);
     try {
       const data = await loadIssueGuide(activeRepoUrl, issueNumber);
+      if (reqId !== issueReqIdRef.current) return;
       setIssueData(data);
     } catch (err) {
+      if (reqId !== issueReqIdRef.current) return;
       setIssueError(err.message || 'Could not load issue guide.');
     } finally {
-      setIssueLoading(false);
+      if (reqId === issueReqIdRef.current) {
+        setIssueLoading(false);
+      }
     }
   }
 
   async function handleCheckPr(urlToCheck) {
+    const reqId = ++prReqIdRef.current;
     setPrLoading(true);
     setPrError('');
     try {
       const data = await checkPullRequest(urlToCheck);
+      if (reqId !== prReqIdRef.current) return;
       setPrData(data);
     } catch (err) {
+      if (reqId !== prReqIdRef.current) return;
       setPrError(err.message || 'Could not inspect pull request.');
     } finally {
-      setPrLoading(false);
+      if (reqId === prReqIdRef.current) {
+        setPrLoading(false);
+      }
     }
   }
 
@@ -221,57 +309,88 @@ export default function App() {
     }
   }
 
+  const showBridgeGuide = (activeTab === 'repo' || activeTab === 'issue') && Boolean(repoData);
+  const activeTrail = prData?.readiness?.trail || SAMPLE_TRAIL;
+  const isSampleTrail = !prData || Boolean(prData.isDemo);
+
+  const reviewSheetItems = prData?.readiness?.missingItems
+    ? prData.readiness.missingItems.map((m) => ({
+      id: m.id,
+      title: m.label,
+      status: m.status === 'warn' ? 'warn' : 'missing',
+      statusLabel: m.status === 'warn' ? 'Unverified' : 'Missing',
+      detail: m.howToFix || m.summary,
+    }))
+    : [
+      {
+        id: 'tests',
+        title: 'Tests verification',
+        status: 'warn',
+        statusLabel: 'Unverified',
+        detail: 'Run the repository test suite and record the exact command and result in your PR description.',
+      },
+      {
+        id: 'review',
+        title: 'Maintainer review',
+        status: 'missing',
+        statusLabel: 'Gap',
+        detail: 'Open the pull request with a linked issue (Fixes #N) and concise summary before requesting review.',
+      },
+    ];
+
   return (
-    <div className="app-shell">
-      <header className="site-header">
-        <div className="brand-group">
-          <button
-            type="button"
-            className="brand-title"
-            onClick={() => setActiveTab('repo')}
-          >
-            OpenSource Bridge
-          </button>
-          <p className="brand-tagline">Better contributors. Happier maintainers.</p>
-        </div>
+    <div className="layout-root">
+      {/* Blueprint-blue hero band */}
+      <header className="blueprint-hero">
+        <div className="blueprint-inner">
+          <div className="hero-top-nav">
+            <button
+              type="button"
+              className="hero-brand-mini"
+              onClick={() => setActiveTab('repo')}
+            >
+              OpenSource Bridge
+            </button>
+            <nav className="primary-nav" aria-label="Primary navigation">
+              <button
+                type="button"
+                onClick={() => setActiveTab('discover')}
+                className={`hero-nav-tab ${activeTab === 'discover' ? 'hero-nav-tab-active' : ''}`}
+              >
+                Discover Projects
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('repo')}
+                className={`hero-nav-tab ${activeTab === 'repo' || activeTab === 'issue' ? 'hero-nav-tab-active' : ''}`}
+              >
+                Find Contributions
+              </button>
+              <button
+                type="button"
+                onClick={openOrgMatchTab}
+                className={`hero-nav-tab ${activeTab === 'org' ? 'hero-nav-tab-active' : ''}`}
+              >
+                Org Match
+              </button>
+              <button
+                type="button"
+                onClick={openPrTab}
+                className={`hero-nav-tab ${activeTab === 'pr' ? 'hero-nav-tab-active' : ''}`}
+              >
+                Maintainer Workspace
+              </button>
+            </nav>
+          </div>
 
-        <nav className="primary-nav" aria-label="Primary navigation">
-          <button
-            type="button"
-            onClick={() => setActiveTab('repo')}
-            className={`nav-tab ${activeTab === 'repo' || activeTab === 'issue' ? 'nav-tab-active' : ''}`}
-          >
-            Issue finder
-          </button>
-          <button
-            type="button"
-            onClick={openOrgMatchTab}
-            className={`nav-tab ${activeTab === 'org' ? 'nav-tab-active' : ''}`}
-          >
-            Org match
-          </button>
-          <button
-            type="button"
-            onClick={openPrTab}
-            className={`nav-tab ${activeTab === 'pr' ? 'nav-tab-active' : ''}`}
-          >
-            PR readiness & trail
-          </button>
-        </nav>
-      </header>
-
-      <main>
-        {activeTab === 'repo' && (
-          <>
-            <section className="repo-entry" aria-labelledby="entry-heading">
-              <h1 id="entry-heading" className="entry-heading">
-                Find a first issue you can finish, and send a pull request maintainers can review quickly.
-              </h1>
-              <p className="entry-sub">
-                Paste any public GitHub repository URL to inspect open issues, match them to your skills, and read a grounded starter guide.
+          <div className="hero-grid">
+            <div className="hero-copy">
+              <h1 className="hero-title">OpenSource Bridge</h1>
+              <p className="hero-subtitle">
+                See what&apos;s missing before your pull request reaches a maintainer
               </p>
 
-              <form onSubmit={handleLoadRepo} className="inline-form">
+              <form onSubmit={handleLoadRepo} className="inline-form hero-form">
                 <label htmlFor="repo-url-input" className="sr-only">
                   Public GitHub repository URL
                 </label>
@@ -281,28 +400,32 @@ export default function App() {
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/owner/repo"
-                  className="field-input"
+                  className="field-input hero-input"
                 />
-                <button type="submit" disabled={repoLoading} className="btn-primary">
-                  {repoLoading ? 'Loading issues...' : 'Load open issues'}
-                </button>
-                <button type="button" onClick={handleUseDemoRepo} disabled={repoLoading} className="btn-secondary">
-                  Example result
+                <button type="submit" disabled={repoLoading} className="hero-primary-btn">
+                  {repoLoading ? 'Loading...' : 'Load open issues'}
                 </button>
               </form>
 
-              <div className="quick-examples">
-                <span>Try a live repo:</span>
+              <div className="quick-examples hero-examples">
+                <span>Try:</span>
                 <button
                   type="button"
-                  className="text-link"
+                  className="hero-text-link"
+                  onClick={handleUseDemoRepo}
+                >
+                  Demo example
+                </button>
+                <button
+                  type="button"
+                  className="hero-text-link"
                   onClick={() => setRepoUrl('https://github.com/expressjs/express')}
                 >
                   expressjs/express
                 </button>
                 <button
                   type="button"
-                  className="text-link"
+                  className="hero-text-link"
                   onClick={() => setRepoUrl('https://github.com/sindresorhus/got')}
                 >
                   sindresorhus/got
@@ -310,86 +433,130 @@ export default function App() {
               </div>
 
               {repoError && (
-                <p className="error-note" role="alert">
-                  {repoError}
-                </p>
+                <div className="hero-error error-with-action" role="alert">
+                  <span>{repoError}</span>
+                  <button
+                    type="button"
+                    className="hero-text-link"
+                    onClick={handleLoadRepo}
+                  >
+                    Retry
+                  </button>
+                </div>
               )}
-            </section>
+            </div>
 
-            {repoLoading && (
-              <div className="status-panel" role="status" aria-live="polite">
-                <p className="status-title">Loading repository...</p>
-                <p className="subtle-note">Fetching open issues from GitHub (pull requests are excluded).</p>
-              </div>
-            )}
-
-            {!repoLoading && repoData && (
-              <IssueList
-                repo={repoData.repo}
-                isDemo={repoData.isDemo}
-                demoLabel={repoData.demoLabel}
-                issues={repoData.issues}
-                skills={skills}
-                onSkillsChange={setSkills}
-                onMatchSubmit={handleMatchSubmit}
-                matching={matching}
-                matchError={matchError}
-                matchResult={matchResult}
-                onOpenIssue={handleOpenIssue}
-                onOpenOrgMatch={openOrgMatchTab}
-                cacheMeta={{ cached: repoData.cached, cacheSource: repoData.cacheSource }}
+            <div className="hero-diagram">
+              <BridgeSvg
+                trail={activeTrail}
+                isSample={isSampleTrail}
+                onSelectStep={openPrTab}
               />
-            )}
-          </>
-        )}
+            </div>
+          </div>
+        </div>
+      </header>
 
-        {activeTab === 'org' && (
-          <OrgMatchView
-            skills={orgSkills}
-            interests={orgInterests}
-            onSkillsChange={setOrgSkills}
-            onInterestsChange={setOrgInterests}
-            onSubmit={handleOrgMatchSubmit}
-            loading={orgLoading}
-            error={orgError}
-            data={orgData}
-            onInspectRepo={handleInspectOrgRepo}
-          />
-        )}
+      {/* Clean white full-width two-column workspace below */}
+      <div className="workspace-sheet">
+        <div className="workspace-inner">
+          <main className="workspace-two-col">
+            <div className="workspace-main">
+              {activeTab === 'repo' && (
+                <>
+                  {repoLoading && (
+                    <div className="status-panel" role="status" aria-live="polite">
+                      <p className="status-title">Loading repository...</p>
+                      <p className="subtle-note">Fetching open issues from GitHub (pull requests are excluded).</p>
+                    </div>
+                  )}
 
-        {activeTab === 'issue' && (
-          <IssueGuideView
-            data={issueData}
-            loading={issueLoading}
-            error={issueError}
-            onBack={() => setActiveTab('repo')}
-            onCheckPr={openPrTab}
-          />
-        )}
+                  {!repoLoading && repoData && (
+                    <IssueList
+                      repo={repoData.repo}
+                      isDemo={repoData.isDemo}
+                      demoLabel={repoData.demoLabel}
+                      issues={repoData.issues}
+                      skills={skills}
+                      onSkillsChange={setSkills}
+                      onMatchSubmit={handleMatchSubmit}
+                      matching={matching}
+                      matchError={matchError}
+                      matchResult={matchResult}
+                      onOpenIssue={handleOpenIssue}
+                      onOpenOrgMatch={openOrgMatchTab}
+                      cacheMeta={{ cached: repoData.cached, cacheSource: repoData.cacheSource }}
+                    />
+                  )}
+                </>
+              )}
 
-        {activeTab === 'pr' && (
-          <PrCheckView
-            prUrl={prUrl}
-            onPrUrlChange={setPrUrl}
-            onSubmit={handlePrSubmit}
-            onLoadDemoPr={handleLoadDemoPr}
-            loading={prLoading}
-            error={prError}
-            data={prData}
-          />
-        )}
-      </main>
+              {activeTab === 'discover' && (
+                <DiscoverView onInspectRepo={handleInspectOrgRepo} />
+              )}
 
-      <footer className="site-footer">
-        <span>OpenSource Bridge · Better contributors. Happier maintainers.</span>
-        <span>
-          {health
-            ? `Cache: ${health.db?.state || 'memory'} · LLM: ${health.llmConfigured ? 'configured' : 'fallback mode'}`
-            : 'API status unavailable'}
-        </span>
-      </footer>
+              {activeTab === 'org' && (
+                <OrgMatchView
+                  skills={orgSkills}
+                  interests={orgInterests}
+                  onSkillsChange={setOrgSkills}
+                  onInterestsChange={setOrgInterests}
+                  onSubmit={handleOrgMatchSubmit}
+                  loading={orgLoading}
+                  error={orgError}
+                  data={orgData}
+                  onInspectRepo={handleInspectOrgRepo}
+                />
+              )}
 
-      {(activeTab === 'repo' || activeTab === 'issue') && repoData && (
+              {activeTab === 'issue' && (
+                <IssueGuideView
+                  data={issueData}
+                  repoUrl={activeRepoUrl}
+                  loading={issueLoading}
+                  error={issueError}
+                  onBack={() => setActiveTab('repo')}
+                  onCheckPr={openPrTab}
+                />
+              )}
+
+              {activeTab === 'pr' && (
+                <PrCheckView
+                  prUrl={prUrl}
+                  onPrUrlChange={setPrUrl}
+                  onSubmit={handlePrSubmit}
+                  onLoadDemoPr={handleLoadDemoPr}
+                  loading={prLoading}
+                  error={prError}
+                  data={prData}
+                />
+              )}
+            </div>
+
+            <div className="workspace-side">
+              <ReviewSheet
+                items={reviewSheetItems}
+                isSample={isSampleTrail}
+                onOpenPrCheck={openPrTab}
+                onAskGuide={() => {
+                  if (showBridgeGuide) {
+                    setGuideOpen(true);
+                  } else {
+                    openPrTab();
+                  }
+                }}
+              />
+            </div>
+          </main>
+
+          <footer className="site-footer">
+            <span>OpenSource Bridge · Better contributors. Happier maintainers.</span>
+            <span>Keys stay on the server · Repo text treated as data</span>
+          </footer>
+        </div>
+      </div>
+
+      {showBridgeGuide && (
         <BridgeGuide
           isOpen={guideOpen}
           onToggle={() => setGuideOpen((open) => !open)}

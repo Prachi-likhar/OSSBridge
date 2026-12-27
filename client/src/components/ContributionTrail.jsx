@@ -23,7 +23,7 @@ const STATE_META = {
   },
 };
 
-export function ContributionTrail({ trail = [] }) {
+export function ContributionTrail({ trail = [], isSample = false }) {
   if (!Array.isArray(trail) || trail.length === 0) {
     return (
       <div className="trail-empty">
@@ -35,9 +35,14 @@ export function ContributionTrail({ trail = [] }) {
   return (
     <section aria-label="Contribution trail" className="trail-shell">
       <div className="trail-header">
-        <h3 className="section-heading">Contribution trail</h3>
+        <div className="trail-heading-line">
+          <h3 className="section-heading">Contribution trail</h3>
+          {isSample && <span className="tag-sample">Sample</span>}
+        </div>
         <p className="trail-caption">
-          Each step reflects only what is directly present on GitHub. Empty steps stay blank instead of being guessed.
+          {isSample
+            ? 'Example path until you check a real pull request in PR readiness.'
+            : 'Each step reflects only what is directly present on GitHub. Empty steps stay blank instead of being guessed.'}
         </p>
       </div>
 

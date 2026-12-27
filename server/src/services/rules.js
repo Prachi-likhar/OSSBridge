@@ -1,7 +1,15 @@
 const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[a-z0-9]+$/i;
 const DOC_FILE_RE = /(?:^|\/)(?:docs?|readme|contributing|changelog)(?:\/|\.|$)|\.mdx?$/i;
 
-export function evaluatePrReadiness(pr, linkedIssue = null) {
+export function evaluatePrReadiness(pr, linkedIssue = null, customRules = {}) {
+  const rules = {
+    minDescriptionLength: Number.isFinite(Number(customRules.minDescriptionLength))
+      ? Number(customRules.minDescriptionLength)
+      : 60,
+    requireLinkedIssue: customRules.requireLinkedIssue !== false,
+    requireTests: customRules.requireTests !== false,
+    requireDocsCheck: customRules.requireDocsCheck !== false,
+  };
   const body = (pr.body || '').trim();
   const files = Array.isArray(pr.files) ? pr.files : [];
   const checks = Array.isArray(pr.checks) ? pr.checks : [];
@@ -12,7 +20,7 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
   const codeFiles = files.filter((f) => !TEST_FILE_RE.test(f.filename) && !DOC_FILE_RE.test(f.filename));
 
   // 1. Description
-  const hasGoodDescription = body.length >= 60;
+  const hasGoodDescription = body.length >= rules.minDescriptionLength;
   const descriptionStatus = hasGoodDescription ? 'pass' : body.length > 0 ? 'warn' : 'missing';
   const descriptionCheck = {
     id: 'description',
@@ -35,13 +43,15 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
   const linkedIssueCheck = {
     id: 'linked-issue',
     label: 'Linked issue',
-    status: hasLinkedIssue ? 'pass' : 'missing',
+    status: hasLinkedIssue ? 'pass' : rules.requireLinkedIssue ? 'missing' : 'warn',
     summary: hasLinkedIssue
       ? linkedIssue
         ? `Links to #${pr.linkedIssueNumber}: ${linkedIssue.title}`
         : `References #${pr.linkedIssueNumber} in the PR title or body.`
-      : 'No linked issue found (e.g. "Fixes #42").',
-    howToFix: hasLinkedIssue
+      : rules.requireLinkedIssue
+      ? 'No linked issue found (e.g. "Fixes #42").'
+      : 'No linked issue found (optional under this repository\'s rules).',
+    howToFix: hasLinkedIssue || !rules.requireLinkedIssue
       ? null
       : 'Add "Fixes #<issue-number>" or "Closes #<issue-number>" to the PR description so GitHub links the work.',
   };
@@ -49,7 +59,7 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
   // 3. Tests
   const hasTestFiles = testFiles.length > 0;
   const docsOnlyChange = codeFiles.length === 0 && docFiles.length > 0;
-  const testsStatus = hasTestFiles ? 'pass' : docsOnlyChange ? 'pass' : 'missing';
+  const testsStatus = hasTestFiles ? 'pass' : docsOnlyChange || !rules.requireTests ? 'pass' : 'missing';
   const testsCheck = {
     id: 'tests',
     label: 'Tests updated',
@@ -58,6 +68,8 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
       ? `${testFiles.length} test file${testFiles.length === 1 ? '' : 's'} changed (${testFiles.map((f) => f.filename).slice(0, 3).join(', ')}).`
       : docsOnlyChange
       ? 'Documentation-only change; no automated test files expected.'
+      : !rules.requireTests
+      ? 'Test file check is disabled in this repository\'s rules.'
       : 'No test files were added or updated alongside code changes.',
     howToFix:
       testsStatus === 'pass'
@@ -67,7 +79,7 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
 
   // 4. Docs
   const docsMentionsBody = /\b(doc|docs|readme|usage|example)\b/i.test(body);
-  const docsStatus = docFiles.length > 0 ? 'pass' : docsMentionsBody ? 'warn' : 'missing';
+  const docsStatus = docFiles.length > 0 || !rules.requireDocsCheck ? 'pass' : docsMentionsBody ? 'warn' : 'missing';
   const docsCheck = {
     id: 'docs',
     label: 'Docs / notes',
@@ -75,11 +87,13 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
     summary:
       docFiles.length > 0
         ? `${docFiles.length} documentation file${docFiles.length === 1 ? '' : 's'} updated (${docFiles.map((f) => f.filename).slice(0, 3).join(', ')}).`
+        : !rules.requireDocsCheck
+        ? 'Docs check is disabled in this repository\'s rules.'
         : docsMentionsBody
         ? 'No doc files changed, though documentation is mentioned in the PR description.'
         : 'No documentation files were changed.',
     howToFix:
-      docFiles.length > 0
+      docFiles.length > 0 || !rules.requireDocsCheck
         ? null
         : 'If flags, behavior, or setup steps changed, update README.md or docs/. Otherwise write "Docs: not needed" in the PR body.',
   };
@@ -237,17 +251,38 @@ export function evaluatePrReadiness(pr, linkedIssue = null) {
           url: '',
         };
 
+  const evidenceGraph = [
+    issueStep,
+    {
+      id: 'commits',
+      title: 'Commits',
+      state: (pr.commitsCount || pr.commits?.length || 0) > 0 ? 'present' : 'empty',
+      detail: `${pr.commitsCount || pr.commits?.length || 0} commit(s) on ${pr.headBranch || 'branch'}.`,
+    },
+    codeStep,
+    testsStep,
+    {
+      id: 'pull-request',
+      title: 'Pull Request',
+      state: pr.number ? 'present' : 'empty',
+      detail: `PR #${pr.number} (${pr.state}${pr.draft ? ', draft' : ''}).`,
+    },
+    reviewStep,
+  ];
+
   return {
     checks: items,
     passedCount,
     totalCount: items.length,
     missingItems,
     suggestedActions,
+    rulesApplied: rules,
     fileBreakdown: {
       codeFiles: codeFiles.map((f) => f.filename),
       testFiles: testFiles.map((f) => f.filename),
       docFiles: docFiles.map((f) => f.filename),
     },
     trail: [issueStep, codeStep, testsStep, reviewStep],
+    evidenceGraph,
   };
 }

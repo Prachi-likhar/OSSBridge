@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ContributionTrail } from './ContributionTrail.jsx';
-import { MarginNote } from './MarginNote.jsx';
 
 const CHECK_STATUS_LABEL = {
   pass: { text: 'Passed', className: 'status-pass' },
@@ -27,13 +26,14 @@ export function PrCheckView({
           Checks description, linked issue, tests, docs, and CI status with deterministic rules, then summarizes the diff for faster review.
         </p>
 
-        <form onSubmit={onSubmit} className="inline-form">
+        <form onSubmit={onSubmit} className="inline-form" noValidate>
           <label htmlFor="pr-url-input" className="sr-only">
             GitHub pull request URL
           </label>
           <input
             id="pr-url-input"
-            type="url"
+            type="text"
+            inputMode="url"
             value={prUrl}
             onChange={(e) => onPrUrlChange(e.target.value)}
             placeholder="https://github.com/owner/repo/pull/123"
@@ -48,9 +48,12 @@ export function PrCheckView({
         </form>
 
         {error && (
-          <p className="error-note" role="alert">
-            {error}
-          </p>
+          <div className="error-note error-with-action" role="alert">
+            <span>{error}</span>
+            <button type="button" className="text-link" onClick={onSubmit}>
+              Retry
+            </button>
+          </div>
         )}
       </section>
 
@@ -62,7 +65,7 @@ export function PrCheckView({
       )}
 
       {!loading && data && (
-        <div className="guide-grid">
+        <div className="single-column-flow">
           <div className="main-column">
             <div className="pr-meta-header">
               <div className="repo-title-line">
@@ -190,6 +193,31 @@ export function PrCheckView({
                   ))}
                 </ol>
 
+                <h4 className="section-heading section-spacing">Contribution evidence graph</h4>
+                {Array.isArray(data.readiness.evidenceGraph) && (
+                  <ul className="ruled-list">
+                    {data.readiness.evidenceGraph.map((node) => (
+                      <li key={node.id} className="ruled-row">
+                        <div className="check-row-top">
+                          <span className="check-label">{node.title}</span>
+                          <span
+                            className={`check-status ${
+                              node.state === 'present'
+                                ? 'status-pass'
+                                : node.state === 'failed'
+                                ? 'status-missing'
+                                : 'status-warn'
+                            }`}
+                          >
+                            {node.state === 'present' ? 'Recorded' : node.state === 'failed' ? 'Needs fix' : 'Not recorded'}
+                          </span>
+                        </div>
+                        <p className="check-summary">{node.detail}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 <h4 className="section-heading section-spacing">Changed files breakdown</h4>
                 <div className="file-breakdown">
                   <p>
@@ -219,15 +247,6 @@ export function PrCheckView({
                 </div>
               </section>
             )}
-          </div>
-
-          <div className="margin-column">
-            <MarginNote title="Reviewer focus">
-              {data.aiSummary.reviewerNote}
-            </MarginNote>
-            <MarginNote title="Human review stays in charge">
-              OpenSource Bridge never auto-approves, merges, scores contributors, or guesses whether code was AI-generated.
-            </MarginNote>
           </div>
         </div>
       )}

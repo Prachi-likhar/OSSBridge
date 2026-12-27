@@ -1,5 +1,4 @@
 import React from 'react';
-import { MarginNote } from './MarginNote.jsx';
 
 export function OrgMatchView({
   skills,
@@ -82,9 +81,12 @@ export function OrgMatchView({
         </form>
 
         {error && (
-          <p className="error-note" role="alert">
-            {error}
-          </p>
+          <div className="error-note error-with-action" role="alert">
+            <span>{error}</span>
+            <button type="button" className="text-link" onClick={onSubmit}>
+              Retry
+            </button>
+          </div>
         )}
       </section>
 
@@ -98,7 +100,7 @@ export function OrgMatchView({
       )}
 
       {!loading && data && (
-        <div className="guide-grid">
+        <div className="single-column-flow">
           <div className="main-column">
             <div className="section-row-header">
               <h3 className="section-heading">
@@ -200,21 +202,55 @@ export function OrgMatchView({
               </ul>
             )}
           </div>
-
-          <div className="margin-column">
-            <MarginNote title="No invented stats">
-              Every repo description, primary language, topic, and beginner issue shown here is fetched directly from the GitHub API for our seeded list of 15 organisations. We do not claim GSoC participation.
-            </MarginNote>
-            <MarginNote title="How matching works">
-              Simple deterministic rules: primary language match adds 4 points, each matching topic adds 3 points, and open issues add 1 point. Missing skills list the repo's language or topics you did not enter.
-            </MarginNote>
-          </div>
         </div>
       )}
 
       {!loading && !data && !error && (
-        <div className="empty-state">
-          <p>Enter your skills and interests above to compare them against 15 seeded open-source GitHub organisations.</p>
+        <div className="org-example-preview">
+          <div className="section-row-header">
+            <h3 className="section-heading">Example result</h3>
+            <span className="tag-demo">Demo example</span>
+          </div>
+          <p className="subtle-note">
+            Offline sample showing how Org Match presents results using our demo repository (no live GitHub stats or GSoC claims are invented).
+          </p>
+          <ul className="ruled-list">
+            <li className="ruled-row org-row">
+              <div className="org-row-head">
+                <div>
+                  <h4 className="org-name">
+                    demo <span className="org-slash">/</span>{' '}
+                    <span className="code-inline">demo/field-notes-cli</span>
+                  </h4>
+                  <p className="org-desc">
+                    A tiny Markdown note indexer for students learning Git and CLI testing.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onInspectRepo('https://github.com/demo/field-notes-cli')}
+                  className="btn-secondary"
+                >
+                  Open in issue finder
+                </button>
+              </div>
+              <p className="match-reason">
+                <strong>Why suggested:</strong> Demo example matched primary language (JavaScript) and topic (markdown).
+              </p>
+              <div className="org-skills-line">
+                <span className="org-skill-group">
+                  <span className="skill-group-label">Matching skills:</span>{' '}
+                  <span className="skill-tag skill-tag-match">JavaScript</span>
+                  <span className="skill-tag skill-tag-match">testing</span>
+                </span>
+                <span className="org-skill-group">
+                  <span className="skill-group-label">Skills still missing:</span>{' '}
+                  <span className="skill-tag skill-tag-missing">cli</span>
+                  <span className="skill-tag skill-tag-missing">markdown</span>
+                </span>
+              </div>
+            </li>
+          </ul>
         </div>
       )}
     </div>

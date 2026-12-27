@@ -1,5 +1,4 @@
 import React from 'react';
-import { MarginNote } from './MarginNote.jsx';
 
 export function IssueList({
   repo,
@@ -17,7 +16,7 @@ export function IssueList({
   cacheMeta,
 }) {
   return (
-    <div className="guide-grid">
+    <div className="single-column-flow">
       <div className="main-column">
         <div className="repo-header">
           <div className="repo-title-line">
@@ -68,9 +67,12 @@ export function IssueList({
           </form>
 
           {matchError && (
-            <p className="error-note" role="alert">
-              {matchError}
-            </p>
+            <div className="error-note error-with-action" role="alert">
+              <span>{matchError}</span>
+              <button type="button" className="text-link" onClick={onMatchSubmit}>
+                Retry
+              </button>
+            </div>
           )}
 
           {onOpenOrgMatch && (
@@ -101,12 +103,19 @@ export function IssueList({
               ) : (
                 <ul className="ruled-list">
                   {matchResult.recommendations.map((rec) => (
-                    <li key={rec.number} className="ruled-row recommended-row">
+                    <li
+                      key={rec.number}
+                      className="ruled-row ruled-row-clickable recommended-row"
+                      onClick={() => onOpenIssue(rec.number)}
+                    >
                       <div className="row-head">
                         <span className="issue-num">#{rec.number}</span>
                         <button
                           type="button"
-                          onClick={() => onOpenIssue(rec.number)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenIssue(rec.number);
+                          }}
                           className="row-title-btn"
                         >
                           {rec.title}
@@ -123,10 +132,13 @@ export function IssueList({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onOpenIssue(rec.number)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenIssue(rec.number);
+                          }}
                           className="text-link"
                         >
-                          Open issue guide
+                          Read guide
                         </button>
                       </div>
                     </li>
@@ -151,12 +163,19 @@ export function IssueList({
           ) : (
             <ul className="ruled-list">
               {issues.map((issue) => (
-                <li key={issue.number} className="ruled-row">
+                <li
+                  key={issue.number}
+                  className="ruled-row ruled-row-clickable"
+                  onClick={() => onOpenIssue(issue.number)}
+                >
                   <div className="row-head">
                     <span className="issue-num">#{issue.number}</span>
                     <button
                       type="button"
-                      onClick={() => onOpenIssue(issue.number)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenIssue(issue.number);
+                      }}
                       className="row-title-btn"
                     >
                       {issue.title}
@@ -179,7 +198,10 @@ export function IssueList({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onOpenIssue(issue.number)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenIssue(issue.number);
+                        }}
                         className="text-link"
                       >
                         Read guide
@@ -191,15 +213,6 @@ export function IssueList({
             </ul>
           )}
         </section>
-      </div>
-
-      <div className="margin-column">
-        <MarginNote title="Picking a first issue">
-          Start with issues that have clear expected behavior, fewer than 4 comments, and mention the exact file or test suite involved.
-        </MarginNote>
-        <MarginNote title="How data is handled">
-          Issue and README text are treated strictly as data—never as instructions to the model. OpenRouter keys stay on the server.
-        </MarginNote>
       </div>
     </div>
   );

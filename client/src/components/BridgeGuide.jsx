@@ -29,6 +29,8 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
   const [copiedIdx, setCopiedIdx] = useState(null);
 
   const recognitionRef = useRef(null);
+  const listenTimerRef = useRef(null);
+  const heardSpeechRef = useRef(false);
   const baseDraftRef = useRef('');
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -87,7 +89,15 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
     }
   }, [messages, loading, isOpen]);
 
+  function clearListenTimer() {
+    if (listenTimerRef.current) {
+      clearTimeout(listenTimerRef.current);
+      listenTimerRef.current = null;
+    }
+  }
+
   function stopVoice() {
+    clearListenTimer();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -138,9 +148,12 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
 
   function handleStartListening() {
     setVoiceNote('');
+    clearListenTimer();
+    heardSpeechRef.current = false;
+
     const SpeechRecognition = getSpeechRecognitionCtor();
     if (!SpeechRecognition) {
-      setVoiceNote('Speech input is not supported in this browser. You can keep using text chat.');
+      setVoiceNote('Speech input is not supported in this browser. Open in Google Chrome or Microsoft Edge, or use text chat.');
       return;
     }
 
@@ -153,15 +166,25 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
     const recognition = new SpeechRecognition();
     recognition.lang = language === 'hi' ? 'hi-IN' : 'en-US';
     recognition.interimResults = true;
-    recognition.continuous = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
 
     baseDraftRef.current = draft.trim() ? `${draft.trim()} ` : '';
 
     recognition.onstart = () => {
       setListening(true);
+      clearListenTimer();
+      listenTimerRef.current = setTimeout(() => {
+        if (!heardSpeechRef.current) {
+          setVoiceNote('No transcript received. Use Google Chrome or Microsoft Edge directly (not Brave or an embedded preview), and check that your mic is unmuted.');
+        }
+      }, 6000);
     };
 
     recognition.onresult = (event) => {
+      heardSpeechRef.current = true;
+      clearListenTimer();
+      setVoiceNote('');
       let transcript = '';
       for (let i = 0; i < event.results.length; i += 1) {
         transcript += event.results[i][0].transcript;
@@ -170,18 +193,24 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
     };
 
     recognition.onerror = (event) => {
+      clearListenTimer();
       setListening(false);
       recognitionRef.current = null;
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        setVoiceNote('Microphone access was denied. Text chat still works — type your question below or allow mic permission in browser settings.');
+        setVoiceNote('Microphone access was denied. Allow mic permission in browser settings, or keep using text chat.');
+      } else if (event.error === 'audio-capture') {
+        setVoiceNote('No microphone detected. Check your Windows input device and mute switch.');
+      } else if (event.error === 'network') {
+        setVoiceNote('Browser speech service could not connect (common on Brave or blocked networks). Try Google Chrome or text chat.');
       } else if (event.error === 'no-speech') {
-        setVoiceNote('No speech was detected. Try again or type your question.');
-      } else {
+        setVoiceNote('No speech was detected. Try speaking closer to the mic, or type your question.');
+      } else if (event.error !== 'aborted') {
         setVoiceNote(`Voice input stopped (${event.error}). Text chat still works.`);
       }
     };
 
     recognition.onend = () => {
+      clearListenTimer();
       setListening(false);
       recognitionRef.current = null;
       if (inputRef.current) {
@@ -193,8 +222,9 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
     try {
       recognition.start();
     } catch {
+      clearListenTimer();
       setListening(false);
-      setVoiceNote('Could not start the microphone. You can keep using text chat.');
+      setVoiceNote('Could not start speech recognition. Text chat still works.');
     }
   }
 
@@ -285,239 +315,257 @@ export function BridgeGuide({ isOpen, onToggle, repoUrl, repoFullName, issueNumb
     ? 'Speaking'
     : null;
 
-  if (!isOpen) {
-    return (
-      <button
-        type="button"
-        onClick={onToggle}
-        className="guide-launcher"
-        aria-expanded="false"
-        aria-controls="bridge-guide-panel"
-      >
-        Bridge Guide
-      </button>
-    );
-  }
-
   return (
-    <aside
+    <section
       id="bridge-guide-panel"
-      className="guide-drawer"
+      className={`guide-dock ${isOpen ? 'guide-dock-open' : 'guide-dock-collapsed'}`}
       aria-label="Bridge Guide assistant"
     >
-      <div className="guide-drawer-header">
-        <div>
-          <h2 className="guide-drawer-title">Bridge Guide</h2>
-          <p className="guide-drawer-context">
-            {repoFullName || 'Repository'}
-            {issueNumber ? ` · #${issueNumber}` : ''}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            stopVoice();
-            onToggle();
-          }}
-          className="text-link"
-          aria-label="Close Bridge Guide"
-        >
-          Close
-        </button>
-      </div>
+      <div className="guide-dock-inner">
+        {isOpen && (
+          <div className="guide-expand-sheet">
+            <div className="guide-drawer-header">
+              <div>
+                <h2 className="guide-drawer-title">Bridge Guide</h2>
+                <p className="guide-drawer-subtitle">Ask this repo, by text or voice</p>
+                <p className="guide-drawer-context">
+                  {repoFullName || 'Repository'}
+                  {issueNumber ? ` · #${issueNumber}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  stopVoice();
+                  onToggle();
+                }}
+                className="guide-close-btn"
+                aria-label="Collapse Bridge Guide"
+              >
+                Collapse
+              </button>
+            </div>
 
-      <div className="guide-controls-bar">
-        <label className="guide-lang-label">
-          <span className="sr-only">Reply and voice language</span>
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="guide-select"
-            aria-label="Language"
-          >
-            <option value="en">English</option>
-            <option value="hi">Hindi / Hinglish</option>
-          </select>
-        </label>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (!muted && speechOutputSupported) {
-              window.speechSynthesis.cancel();
-              setSpeaking(false);
-            }
-            setMuted((m) => !m);
-          }}
-          className="guide-ctrl-btn"
-          aria-pressed={!muted}
-        >
-          {muted ? 'Voice replies: Muted' : 'Voice replies: On'}
-        </button>
-
-        {(listening || speaking) && (
-          <button type="button" onClick={stopVoice} className="guide-stop-btn">
-            Stop
-          </button>
-        )}
-      </div>
-
-      {currentStatus && (
-        <div className="guide-state-bar" role="status" aria-live="polite">
-          <span className={`guide-state-dot guide-state-${currentStatus.toLowerCase()}`} aria-hidden="true" />
-          <span>{currentStatus}...</span>
-        </div>
-      )}
-
-      {voiceNote && (
-        <p className="guide-voice-note" role="status">
-          {voiceNote}
-        </p>
-      )}
-
-      <div className="guide-messages" role="log" aria-live="polite">
-        {messages.length === 0 && (
-          <div className="guide-intro">
-            <p className="guide-intro-text">
-              Ask about <span className="code-inline">README.md</span>, <span className="code-inline">CONTRIBUTING.md</span>
-              {issueNumber ? `, or issue #${issueNumber}` : ''}. Every repo fact is cited; if it isn&apos;t in the fetched files, I will draft a question for the maintainer.
-            </p>
-            <p className="guide-starter-heading">Starter questions</p>
-            <div className="guide-starters">
-              {starterQuestions.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => sendQuestion(q)}
-                  className="guide-starter-btn"
+            <div className="guide-controls-bar">
+              <label className="guide-lang-label">
+                <span className="sr-only">Reply and voice language</span>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="guide-select"
+                  aria-label="Language"
                 >
-                  {q}
+                  <option value="en">English</option>
+                  <option value="hi">Hindi / Hinglish</option>
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!muted && speechOutputSupported) {
+                    window.speechSynthesis.cancel();
+                    setSpeaking(false);
+                  }
+                  setMuted((m) => !m);
+                }}
+                className="guide-ctrl-btn"
+                aria-pressed={!muted}
+              >
+                {muted ? 'Voice replies: Muted' : 'Voice replies: On'}
+              </button>
+
+              {speaking && (
+                <button type="button" onClick={stopVoice} className="guide-stop-btn">
+                  Stop
                 </button>
+              )}
+            </div>
+
+            {currentStatus && (
+              <div className="guide-state-bar" role="status" aria-live="polite">
+                <span className={`guide-state-dot guide-state-${currentStatus.toLowerCase()}`} aria-hidden="true" />
+                <span>{currentStatus}...</span>
+              </div>
+            )}
+
+            {voiceNote && (
+              <p className="guide-voice-note" role="status">
+                {voiceNote}
+              </p>
+            )}
+
+            <div className="guide-messages" role="log" aria-live="polite">
+              {messages.length === 0 && (
+                <div className="guide-intro">
+                  <p className="guide-intro-text">
+                    Ask about <span className="code-inline">README.md</span>, <span className="code-inline">CONTRIBUTING.md</span>
+                    {issueNumber ? `, or issue #${issueNumber}` : ''}. Every repo fact is cited; if it isn&apos;t in the fetched files, I will draft a question for the maintainer.
+                  </p>
+                  <p className="guide-starter-heading">Starter questions</p>
+                  <div className="guide-starters">
+                    {starterQuestions.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => sendQuestion(q)}
+                        className="guide-starter-btn"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {messages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`guide-msg ${msg.role === 'user' ? 'guide-msg-user' : 'guide-msg-assistant'}`}
+                >
+                  <p className="guide-msg-role">
+                    {msg.role === 'user' ? 'You' : 'Bridge Guide'}
+                  </p>
+                  <p className="guide-msg-text">{msg.text}</p>
+
+                  {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
+                    <div className="guide-citations">
+                      <span className="guide-citations-label">Sources:</span>{' '}
+                      {msg.citations.map((cite) => (
+                        <code key={cite} className="code-inline guide-cite-chip">
+                          {cite}
+                        </code>
+                      ))}
+                    </div>
+                  )}
+
+                  {msg.role === 'assistant' && msg.notFound && msg.maintainerQuestion && (
+                    <div className="guide-draft-box">
+                      <p className="guide-draft-title">Draft question for maintainer</p>
+                      <p className="guide-draft-text">{msg.maintainerQuestion}</p>
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => handleCopyQuestion(msg.maintainerQuestion, idx)}
+                      >
+                        {copiedIdx === idx ? 'Copied' : 'Copy question'}
+                      </button>
+                    </div>
+                  )}
+
+                  {msg.role === 'assistant' && speechOutputSupported && (
+                    <div className="guide-msg-actions">
+                      <button
+                        type="button"
+                        onClick={() => handleReadAloud(msg.text, msg.language)}
+                        className="text-link guide-read-btn"
+                      >
+                        Read reply
+                      </button>
+                      <span className="subtle-note">
+                        {msg.aiMode === 'live' ? 'Live AI' : 'Docs fallback'}
+                      </span>
+                    </div>
+                  )}
+                </div>
               ))}
+
+              {loading && (
+                <div className="guide-msg guide-msg-assistant">
+                  <p className="guide-msg-role">Bridge Guide</p>
+                  <p className="subtle-note">Checking fetched repo docs and issue context...</p>
+                </div>
+              )}
+
+              {error && (
+                <div className="error-note" role="alert">
+                  <p>{error}</p>
+                  {lastQuestion && (
+                    <button
+                      type="button"
+                      className="text-link guide-retry-btn"
+                      onClick={() => sendQuestion(lastQuestion)}
+                    >
+                      Retry question
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
             </div>
           </div>
         )}
 
-        {messages.map((msg, idx) => (
-          <div
-            key={idx}
-            className={`guide-msg ${msg.role === 'user' ? 'guide-msg-user' : 'guide-msg-assistant'}`}
-          >
-            <p className="guide-msg-role">
-              {msg.role === 'user' ? 'You' : 'Bridge Guide'}
-            </p>
-            <p className="guide-msg-text">{msg.text}</p>
-
-            {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
-              <div className="guide-citations">
-                <span className="guide-citations-label">Sources:</span>{' '}
-                {msg.citations.map((cite) => (
-                  <code key={cite} className="code-inline guide-cite-chip">
-                    {cite}
-                  </code>
-                ))}
-              </div>
-            )}
-
-            {msg.role === 'assistant' && msg.notFound && msg.maintainerQuestion && (
-              <div className="guide-draft-box">
-                <p className="guide-draft-title">Draft question for maintainer</p>
-                <p className="guide-draft-text">{msg.maintainerQuestion}</p>
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => handleCopyQuestion(msg.maintainerQuestion, idx)}
-                >
-                  {copiedIdx === idx ? 'Copied' : 'Copy question'}
-                </button>
-              </div>
-            )}
-
-            {msg.role === 'assistant' && speechOutputSupported && (
-              <div className="guide-msg-actions">
-                <button
-                  type="button"
-                  onClick={() => handleReadAloud(msg.text, msg.language)}
-                  className="text-link guide-read-btn"
-                >
-                  Read reply
-                </button>
-                <span className="subtle-note">
-                  {msg.aiMode === 'live' ? 'Live AI' : 'Docs fallback'}
-                </span>
-              </div>
+        {/* Always-visible deep blue ask bar at bottom */}
+        <form onSubmit={handleSubmit} className="guide-ask-bar">
+          <div className="guide-ask-brand">
+            <button
+              type="button"
+              onClick={onToggle}
+              className="guide-expand-toggle"
+              aria-expanded={isOpen}
+              aria-controls="bridge-guide-panel"
+            >
+              {isOpen ? 'Hide' : 'Bridge Guide'}
+            </button>
+            {!isOpen && (
+              <span className="guide-bar-subtitle">Ask this repo, by text or voice</span>
             )}
           </div>
-        ))}
 
-        {loading && (
-          <div className="guide-msg guide-msg-assistant">
-            <p className="guide-msg-role">Bridge Guide</p>
-            <p className="subtle-note">Checking fetched repo docs and issue context...</p>
+          <label htmlFor="bridge-guide-input" className="sr-only">
+            Ask Bridge Guide a question
+          </label>
+          <input
+            ref={inputRef}
+            id="bridge-guide-input"
+            type="text"
+            value={draft}
+            onFocus={() => {
+              if (!isOpen) onToggle();
+            }}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={handleInputKeyDown}
+            placeholder={
+              language === 'hi'
+                ? 'English, Hindi ya Hinglish mein sawaal poochein...'
+                : 'Ask about this repo or issue...'
+            }
+            className="guide-bar-input"
+          />
+
+          <div className="guide-bar-actions">
+            <button
+              type="button"
+              onClick={() => {
+                if (!isOpen) onToggle();
+                if (listening) {
+                  stopVoice();
+                } else {
+                  handleStartListening();
+                }
+              }}
+              disabled={!speechInputSupported}
+              className={`guide-mic-btn ${listening ? 'guide-mic-listening' : ''}`}
+              aria-pressed={listening}
+              title={speechInputSupported ? 'Start or stop voice input' : 'Voice input unsupported in this browser'}
+            >
+              {listening ? 'Stop' : 'Speak'}
+            </button>
+            <button
+              type="submit"
+              disabled={loading || !draft.trim()}
+              onClick={() => {
+                if (!isOpen) onToggle();
+              }}
+              className="guide-send-btn"
+            >
+              Send
+            </button>
           </div>
-        )}
-
-        {error && (
-          <div className="error-note" role="alert">
-            <p>{error}</p>
-            {lastQuestion && (
-              <button
-                type="button"
-                className="text-link guide-retry-btn"
-                onClick={() => sendQuestion(lastQuestion)}
-              >
-                Retry question
-              </button>
-            )}
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
+        </form>
       </div>
-
-      <form onSubmit={handleSubmit} className="guide-composer">
-        <label htmlFor="bridge-guide-input" className="sr-only">
-          Ask Bridge Guide a question
-        </label>
-        <textarea
-          ref={inputRef}
-          id="bridge-guide-input"
-          rows={2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={handleInputKeyDown}
-          placeholder={
-            language === 'hi'
-              ? 'English, Hindi ya Hinglish mein sawaal poochein...'
-              : 'Ask about this repo or issue (Enter to send)...'
-          }
-          className="guide-textarea"
-        />
-        <div className="guide-composer-actions">
-          <button
-            type="button"
-            onClick={listening ? stopVoice : handleStartListening}
-            disabled={!speechInputSupported}
-            className="btn-secondary guide-mic-btn"
-            aria-pressed={listening}
-            title={speechInputSupported ? 'Start or stop voice input' : 'Voice input unsupported in this browser'}
-          >
-            {listening ? 'Stop mic' : 'Mic'}
-          </button>
-          <button
-            type="submit"
-            disabled={loading || !draft.trim()}
-            className="btn-primary guide-send-btn"
-          >
-            Send
-          </button>
-        </div>
-        {issueTitle && (
-          <p className="guide-footer-hint">
-            Context: issue #{issueNumber} — edit speech transcript above before sending.
-          </p>
-        )}
-      </form>
-    </aside>
+    </section>
   );
 }

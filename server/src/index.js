@@ -10,16 +10,18 @@ const PORT = Number(process.env.PORT || 4000);
 const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim())
-  .filter(Boolean);
+  .filter((o) => o && o !== '*');
 
 app.use(
   cors({
     origin(origin, callback) {
       // Allow same-origin / curl / health checks without Origin header
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`Origin ${origin} is not allowed by CORS.`));
+      const err = new Error(`Origin ${origin} is not allowed by CORS.`);
+      err.status = 403;
+      return callback(err);
     },
   })
 );
@@ -37,8 +39,13 @@ app.get('/', (_req, res) => {
 app.use('/api', apiRouter);
 
 app.use((err, _req, res, _next) => {
-  console.error('[server] Unhandled error:', err.message);
-  res.status(500).json({ error: 'Unexpected server error.' });
+  const status = err.status || 500;
+  if (status >= 500) {
+    console.error('[server] Unhandled error:', err.message);
+  }
+  res.status(status).json({
+    error: status === 403 ? err.message : 'Unexpected server error.',
+  });
 });
 
 async function start() {

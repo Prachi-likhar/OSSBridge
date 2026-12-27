@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenSource Bridge — GSoC Presentation</title>
+    <style>
+      :root {
+        --bg: #F8FAFC;
+        --surface: #FFFFFF;
+        --ink: #17212B;
+        --muted: #4B5563;
+        --border: #D6DEE8;
+        --gsoc-blue: #1A73E8;
+        --gsoc-green: #1E8E3E;
+        --gsoc-gold: #F9AB00;
+        --gsoc-red: #D93025;
+        --font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        height: 100%;
+      }
+
+      .deck {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 24px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand-mark {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 0.95rem;
+      }
+
+      .gsoc-dots {
+        display: inline-flex;
+        gap: 4px;
+      }
+
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      .dot-blue { background: var(--gsoc-blue); }
+      .dot-red { background: var(--gsoc-red); }
+      .dot-gold { background: var(--gsoc-gold); }
+      .dot-green { background: var(--gsoc-green); }
+
+      .slide-counter {
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .stage {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 24px;
+      }
+
+      .slide {
+        display: none;
+        width: 100%;
+        max-width: 1040px;
+        min-height: 540px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-top: 6px solid var(--gsoc-blue);
+        padding: 40px 48px;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .slide.active { display: flex; }
+      .slide.accent-green { border-top-color: var(--gsoc-green); }
+      .slide.accent-gold { border-top-color: var(--gsoc-gold); }
+      .slide.accent-red { border-top-color: var(--gsoc-red); }
+
+      .kicker {
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        color: var(--gsoc-blue);
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+
+      .slide.accent-green .kicker { color: var(--gsoc-green); }
+      .slide.accent-gold .kicker { color: #B06000; }
+      .slide.accent-red .kicker { color: var(--gsoc-red); }
+
+      h1 {
+        font-size: 2.8rem;
+        margin: 0 0 12px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+
+      h2 {
+        font-size: 2rem;
+        margin: 0 0 18px;
+        line-height: 1.18;
+        letter-spacing: -0.015em;
+      }
+
+      h3 {
+        font-size: 1.1rem;
+        margin: 0 0 6px;
+      }
+
+      .lead {
+        font-size: 1.25rem;
+        color: var(--muted);
+        max-width: 720px;
+        line-height: 1.45;
+      }
+
+      ul.clean {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-size: 1.05rem;
+        line-height: 1.45;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+        margin-top: 8px;
+      }
+
+      .box {
+        border: 1px solid var(--border);
+        background: var(--bg);
+        padding: 18px 20px;
+      }
+
+      .box-blue { border-left: 4px solid var(--gsoc-blue); }
+      .box-green { border-left: 4px solid var(--gsoc-green); }
+      .box-gold { border-left: 4px solid var(--gsoc-gold); }
+      .box-red { border-left: 4px solid var(--gsoc-red); }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+        font-size: 0.94rem;
+      }
+
+      th, td {
+        border: 1px solid var(--border);
+        padding: 9px 12px;
+        text-align: left;
+      }
+
+      th {
+        background: var(--bg);
+        font-weight: 700;
+      }
+
+      .yes { color: var(--gsoc-green); font-weight: 700; }
+      .no { color: var(--muted); }
+      .partial { color: #B06000; font-weight: 600; }
+
+      .stats-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+      }
+
+      .stat {
+        border: 1px solid var(--border);
+        background: var(--bg);
+        padding: 14px 16px;
+      }
+
+      .stat-num {
+        font-family: var(--font-mono);
+        font-size: 1.55rem;
+        font-weight: 700;
+        color: var(--gsoc-blue);
+      }
+
+      .stat-label {
+        font-size: 0.86rem;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      .bridge-line {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .pier {
+        border: 2px solid var(--gsoc-green);
+        background: var(--bg);
+        padding: 14px;
+        text-align: center;
+      }
+
+      .pier-warn { border-color: var(--gsoc-gold); border-style: dashed; }
+      .pier-gap { border-color: var(--border); border-style: dashed; }
+
+      .pier-title { font-weight: 700; font-size: 1rem; }
+      .pier-state { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+      .slide-footer {
+        margin-top: 28px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.84rem;
+        color: var(--muted);
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 14px 24px 20px;
+      }
+
+      button {
+        padding: 9px 18px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 0.92rem;
+        cursor: pointer;
+      }
+
+      button.primary {
+        background: var(--gsoc-blue);
+        border-color: var(--gsoc-blue);
+        color: #FFFFFF;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      @media print {
+        .topbar, .controls { display: none; }
+        .stage { display: block; padding: 0; }
+        .slide { display: flex !important; page-break-after: always; border-top-width: 6px; min-height: auto; margin-bottom: 12px; }
+      }
+
+      @media (max-width: 760px) {
+        .slide { padding: 24px 20px; }
+        .two-col, .stats-row, .bridge-line { grid-template-columns: 1fr; }
+        h1 { font-size: 2rem; }
+        h2 { font-size: 1.5rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="deck">
+      <div class="topbar">
+        <div class="brand-mark">
+          <span class="gsoc-dots" aria-hidden="true">
+            <span class="dot dot-blue"></span>
+            <span class="dot dot-red"></span>
+            <span class="dot dot-gold"></span>
+            <span class="dot dot-green"></span>
+          </span>
+          <span>OpenSource Bridge · GSoC Theme Deck</span>
+        </div>
+        <div class="slide-counter" id="counter">Slide 1 / 8</div>
+      </div>
+
+      <main class="stage">
+        <!-- Slide 1: Introduction -->
+        <section class="slide active" aria-label="Slide 1: Introduction">
+          <div>
+            <p class="kicker">01 · Introduction · Google Summer of Code Pathway</p>
+            <h1>OpenSource Bridge</h1>
+            <p class="lead">
+              Better contributors. Happier maintainers.<br />
+              A calm technical guide that helps students make their first real open-source contribution and checks pull request readiness before review.
+            </p>
+            <div class="bridge-line">
+              <div class="pier">
+                <div class="pier-title">1. Issue</div>
+                <div class="pier-state">Matched &amp; checked</div>
+              </div>
+              <div class="pier">
+                <div class="pier-title">2. Code</div>
+                <div class="pier-state">Cited real files</div>
+              </div>
+              <div class="pier pier-warn">
+                <div class="pier-title">3. Tests</div>
+                <div class="pier-state">Verified before PR</div>
+              </div>
+              <div class="pier pier-gap">
+                <div class="pier-title">4. Review</div>
+                <div class="pier-state">Ready for humans</div>
+              </div>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Stack: React + Vite · Node + Express · MongoDB Atlas · GitHub REST API · OpenRouter</span>
+            <span>Use Left / Right arrow keys</span>
+          </div>
+        </section>
+
+        <!-- Slide 2: Problem Statement -->
+        <section class="slide accent-red" aria-label="Slide 2: Problem Statement">
+          <div>
+            <p class="kicker">02 · Problem Statement</p>
+            <h2>First-time contributors stall, and maintainers spend time on avoidable gaps</h2>
+            <div class="two-col">
+              <div class="box box-red">
+                <h3>For students &amp; GSoC aspirants</h3>
+                <ul class="clean">
+                  <li>Hard to pick a beginner issue that matches actual skills.</li>
+                  <li>Unclear whether an issue is already assigned, claimed, or has an open PR.</li>
+                  <li>Intimidating repositories with no clear starting file or testing command.</li>
+                  <li>PRs rejected or stalled due to missing descriptions, links, or tests.</li>
+                </ul>
+              </div>
+              <div class="box box-gold">
+                <h3>For open-source maintainers</h3>
+                <ul class="clean">
+                  <li>Repeated review comments asking for <code>Fixes #N</code>, tests, or reproduction steps.</li>
+                  <li>Context-switching to triage duplicate work on already-claimed issues.</li>
+                  <li>Limited bandwidth during peak programs like GSoC and Hacktoberfest.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Core gap: preparation happens after opening the PR instead of before.</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 3: Our Solution -->
+        <section class="slide accent-green" aria-label="Slide 3: Our Solution">
+          <div>
+            <p class="kicker">03 · Our Solution</p>
+            <h2>One workflow from choosing an issue to sending a review-ready PR</h2>
+            <div class="two-col">
+              <div class="box box-blue">
+                <h3>Contributor side</h3>
+                <ul class="clean">
+                  <li><strong>Issue finder &amp; Skill match:</strong> paste any public GitHub repo URL, enter skills, get 3 reasoned issue picks.</li>
+                  <li><strong>Org match:</strong> transparent language/topic matching across 15 real seeded GitHub organisations.</li>
+                  <li><strong>Grounded issue guide:</strong> cites only verified repo tree paths — says <em>not found</em> instead of guessing.</li>
+                  <li><strong>&ldquo;Is this issue still free?&rdquo;:</strong> checks assignees, open linked PRs, and claiming comments; drafts a polite comment without posting.</li>
+                </ul>
+              </div>
+              <div class="box box-green">
+                <h3>Maintainer &amp; safety side</h3>
+                <ul class="clean">
+                  <li><strong>PR readiness check:</strong> 5 deterministic rules (description, linked issue, tests, docs, CI status) with exact fixes.</li>
+                  <li><strong>Maintainer view:</strong> concise summary, missing info, suggested next actions — never auto-approves or merges.</li>
+                  <li><strong>Read-only GitHub Action:</strong> runs on <code>pull_request</code> with zero secrets, writes to the job summary.</li>
+                  <li><strong>Bridge Guide:</strong> chat &amp; voice (English, Hindi, Hinglish) strictly grounded in fetched docs.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Human reviewers always stay in charge.</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 4: Feasibility -->
+        <section class="slide" aria-label="Slide 4: Feasibility">
+          <div>
+            <p class="kicker">04 · Feasibility</p>
+            <h2>Built, lightweight, secure, and deployable on free tiers</h2>
+            <div class="stats-row">
+              <div class="stat">
+                <div class="stat-num">15</div>
+                <div class="stat-label">Seeded GitHub orgs cached for 1 hr</div>
+              </div>
+              <div class="stat">
+                <div class="stat-num">5</div>
+                <div class="stat-label">Deterministic PR readiness rules</div>
+              </div>
+              <div class="stat">
+                <div class="stat-num">20/min</div>
+                <div class="stat-label">Per-IP rate limit on AI routes</div>
+              </div>
+              <div class="stat">
+                <div class="stat-num">0</div>
+                <div class="stat-label">Secrets in the read-only CI Action</div>
+              </div>
+            </div>
+            <div class="two-col" style="margin-top: 20px;">
+              <div class="box box-blue">
+                <h3>Technical feasibility</h3>
+                <ul class="clean">
+                  <li>Standard stack: React + Vite (Vercel), Node + Express (Render), MongoDB Atlas TTL cache.</li>
+                  <li>Graceful in-memory fallback when MongoDB or LLM keys are unavailable.</li>
+                  <li>Frugal GitHub calls: fetches beginner issues only for the top 3–5 Org Match winners.</li>
+                </ul>
+              </div>
+              <div class="box box-green">
+                <h3>Safety &amp; operational feasibility</h3>
+                <ul class="clean">
+                  <li>All keys stay on the server; <code>.env</code> is gitignored; CORS blocks wildcard <code>*</code>.</li>
+                  <li>Strict <code>github.com</code> URL validation and SSRF <code>/</code> path guard.</li>
+                  <li>Untrusted repo/PR text isolated in <code>&lt;untrusted_github_data&gt;</code> tags to prevent prompt injection.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Production build verified: ~279 kB JS · ~25 kB CSS</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 5: Future Scope -->
+        <section class="slide accent-gold" aria-label="Slide 5: Future Scope">
+          <div>
+            <p class="kicker">05 · Future Scope (Intentionally Out of Scope for v1)</p>
+            <h2>Focused roadmap without bloating the core workflow</h2>
+            <div class="two-col">
+              <div class="box box-gold">
+                <h3>Near-term enhancements</h3>
+                <ul class="clean">
+                  <li><strong>Review comment simplifier:</strong> turn maintainer feedback into a plain-language checklist.</li>
+                  <li><strong>Server-side speech-to-text:</strong> make voice input work across Brave, Firefox, and restricted networks.</li>
+                  <li><strong>Expanded org catalog:</strong> dynamically sync verified open-source orgs and official GSoC program tags.</li>
+                </ul>
+              </div>
+              <div class="box box-blue">
+                <h3>Long-term (Planned)</h3>
+                <ul class="clean">
+                  <li>GitHub OAuth login &amp; saved contribution journals.</li>
+                  <li>Notifications &amp; mentor inbox for student cohorts.</li>
+                  <li>Optional RAG index for deeper codebase Q&amp;A across large monorepos.</li>
+                  <li><strong>Explicitly avoided:</strong> contributor scores, leaderboards, AI-code detection, and auto-merge.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div class="slide-footer">
+            <span>Small, reliable, honest tools beat bloated dashboards.</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 6: Standout Feature -->
+        <section class="slide accent-green" aria-label="Slide 6: Standout Feature">
+          <div>
+            <p class="kicker">06 · Standout Feature</p>
+            <h2>Contribution Trail Bridge + Grounded &ldquo;Still Free?&rdquo; Check + Bridge Guide</h2>
+            <ul class="clean">
+              <li><strong>Visual Bridge with honest gaps:</strong> <code>Issue → Code → Tests → Review</code> renders solid beams only for verified steps and leaves missing steps visibly open as gaps.</li>
+              <li><strong>&ldquo;Is this issue still free?&rdquo;:</strong> prevents wasted effort by combining GitHub assignees, timeline cross-referenced open PRs, and claiming comments — showing evidence and drafting a polite comment without auto-posting.</li>
+              <li><strong>Grounded Bridge Guide (Text + Voice):</strong> answers strictly from fetched <code>README.md</code>, <code>CONTRIBUTING.md</code>, issue comments, and repo file tree in <strong>English, Hindi, or Hinglish</strong>. If it isn&rsquo;t there, it says so and drafts a maintainer question.</li>
+              <li><strong>Rule-first PR checks:</strong> deterministic checks handle pass/fail truth; AI only writes the human summary.</li>
+            </ul>
+          </div>
+          <div class="slide-footer">
+            <span>No hallucinated paths. No fake stats. No auto-posted spam.</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 7: Data Analysis & Comparison -->
+        <section class="slide" aria-label="Slide 7: Data Analysis and Comparison">
+          <div>
+            <p class="kicker">07 · Comparison with Existing Websites</p>
+            <h2>How OpenSource Bridge compares to common onboarding tools</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th>Good First Issue / Up For Grabs</th>
+                  <th>GitHub Native Issues &amp; PRs</th>
+                  <th>OpenSource Bridge</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Match issues to student skills with reasons</td>
+                  <td class="no">Label filter only</td>
+                  <td class="no">Manual search</td>
+                  <td class="yes">Yes (AI + rule fallback)</td>
+                </tr>
+                <tr>
+                  <td>Org match with matching vs. missing skills</td>
+                  <td class="no">No</td>
+                  <td class="no">No</td>
+                  <td class="yes">Yes (15 live seeded orgs)</td>
+                </tr>
+                <tr>
+                  <td>&ldquo;Is this issue still free?&rdquo; + draft comment</td>
+                  <td class="no">No</td>
+                  <td class="partial">Manual check</td>
+                  <td class="yes">Yes (assignees, PRs, claims)</td>
+                </tr>
+                <tr>
+                  <td>File-tree-verified issue guide &amp; Q&amp;A</td>
+                  <td class="no">No</td>
+                  <td class="no">No</td>
+                  <td class="yes">Yes (English/Hindi/Hinglish)</td>
+                </tr>
+                <tr>
+                  <td>Pre-review PR readiness + Contribution Trail</td>
+                  <td class="no">No</td>
+                  <td class="partial">CI logs only</td>
+                  <td class="yes">Yes (5 rules + maintainer view)</td>
+                </tr>
+                <tr>
+                  <td>Read-only, zero-secret GitHub Action</td>
+                  <td class="no">N/A</td>
+                  <td class="partial">Custom setup</td>
+                  <td class="yes">Included</td>
+                </tr>
+              </tbody>
+            </table>
+            <p style="font-size: 0.88rem; color: var(--muted); margin-top: 12px;">
+              <strong>Design note:</strong> GitHub REST rate limits are 60 req/hr unauthenticated (5,000 req/hr with <code>GITHUB_TOKEN</code>). Caching and selective beginner-issue fetching reduce Org Match first-load usage to 15 catalog calls + 3–5 issue calls (0 on cache hit).
+            </p>
+          </div>
+          <div class="slide-footer">
+            <span>Factual capability comparison — no fabricated benchmark numbers.</span>
+            <span>OpenSource Bridge</span>
+          </div>
+        </section>
+
+        <!-- Slide 8: Conclusion -->
+        <section class="slide accent-blue" aria-label="Slide 8: Conclusion">
+          <div>
+            <p class="kicker">08 · Conclusion</p>
+            <h2>Making first open-source contributions clearer for everyone</h2>
+            <div class="two-col">
+              <div class="box box-green">
+                <h3>What OpenSource Bridge delivers</h3>
+                <ul class="clean">
+                  <li>Guides students from skill discovery to a verified, review-ready pull request.</li>
+                  <li>Saves maintainers repetitive triage comments while keeping human review in control.</li>
+                  <li>Stays honest: cites real files, labels demo data, and flags missing steps openly.</li>
+                </ul>
+              </div>
+              <div class="box box-blue">
+                <h3>Try the live demo flow</h3>
+                <ul class="clean">
+                  <li>Paste any public GitHub repo URL — or explore <code>demo/field-notes-cli</code>.</li>
+                  <li>Test <strong>Org match</strong>, <strong>Issue guide</strong>, <strong>Still free?</strong>, and <strong>Bridge Guide</strong>.</li>
+                  <li>Run <strong>PR readiness</strong> on <code>demo/field-notes-cli/pull/63</code> or any live open PR.</li>
+                </ul>
+              </div>
+            </div>
+            <p class="lead" style="margin-top: 24px;">
+              <strong>OpenSource Bridge</strong> — Better contributors. Happier maintainers.
+            </p>
+          </div>
+          <div class="slide-footer">
+            <span>Thank you · Ready for Q&amp;A</span>
+            <span>OpenSource Bridge · GSoC Theme</span>
+          </div>
+        </section>
+      </main>
+
+      <div class="controls">
+        <button id="prevBtn" type="button">Previous</button>
+        <button id="nextBtn" type="button" class="primary">Next slide</button>
+        <button id="printBtn" type="button">Print / Save PDF</button>
+      </div>
+    </div>
+
+    <script>
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counter = document.getElementById('counter');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const printBtn = document.getElementById('printBtn');
+      let current = 0;
+
+      function render() {
+        slides.forEach((s, i) => s.classList.toggle('active', i === current));
+        counter.textContent = `Slide ${current + 1} / ${slides.length}`;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === slides.length - 1;
+      }
+
+      prevBtn.addEventListener('click', () => {
+        if (current > 0) { current -= 1; render(); }
+      });
+
+      nextBtn.addEventListener('click', () => {
+        if (current < slides.length - 1) { current += 1; render(); }
+      });
+
+      printBtn.addEventListener('click', () => window.print());
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' && current < slides.length - 1) { current += 1; render(); }
+        if (e.key === 'ArrowLeft' && current > 0) { current -= 1; render(); }
+      });
+
+      render();
+    </script>
+  </body>
+</html>

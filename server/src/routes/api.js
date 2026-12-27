@@ -1,7 +1,12 @@
 import express from 'express';
 import { demoRepoData, DEMO_OWNER, DEMO_REPO, getDemoIssue, getDemoPr } from '../data/demoRepo.js';
+import { CONTRIBUTION_PATHWAYS } from '../data/pathways.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
+import { getRepoConfig, saveRepoConfig } from '../models/RepoConfig.js';
+import { checkLiveIssueAvailability, getDemoIssueAvailability } from '../services/availability.js';
 import { withCache } from '../services/cache.js';
 import { getDbStatus } from '../services/db.js';
+import { discoverRepositories } from '../services/discovery.js';
 import { fetchIssueBundle, fetchPrBundle, fetchRepoBundle } from '../services/github.js';
 import {
   answerBridgeGuide,
@@ -19,6 +24,18 @@ import {
 } from '../services/validators.js';
 
 export const apiRouter = express.Router();
+
+const apiRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  max: 45,
+  message: 'Too many requests (45 per minute). Please pause briefly and try again.',
+});
+
+const aiRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  message: 'AI request limit reached (20 requests per minute). Please pause briefly and try again.',
+});
 
 function isDemoUrl(url = '') {
   const normalized = String(url).trim().toLowerCase();
@@ -49,8 +66,58 @@ apiRouter.get('/demo', (_req, res) => {
   });
 });
 
+// Extensible contribution pathways (GSoC is one optional pathway, not a limitation)
+apiRouter.get('/pathways', (_req, res) => {
+  res.json({ pathways: CONTRIBUTION_PATHWAYS });
+});
+
+// Universal GitHub repository discovery
+apiRouter.post('/discover', apiRateLimit, async (req, res) => {
+  try {
+    const result = await discoverRepositories({
+      query: req.body?.query || '',
+      topic: req.body?.topic || '',
+      language: req.body?.language || '',
+      difficulty: req.body?.difficulty || 'beginner',
+      pathway: req.body?.pathway || 'general',
+      activeOnly: req.body?.activeOnly !== false,
+    });
+    return res.json(result);
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not search GitHub repositories.' });
+  }
+});
+
+// Per-repository configurable rules (for maintainers managing multiple repos)
+apiRouter.get('/repo-config', async (req, res) => {
+  try {
+    const repo = sanitizeText(String(req.query?.repo || ''), 160);
+    if (!repo) {
+      return res.status(400).json({ error: 'Provide ?repo=owner/name.' });
+    }
+    const config = await getRepoConfig(repo);
+    return res.json(config);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Could not load repository configuration.' });
+  }
+});
+
+apiRouter.put('/repo-config', apiRateLimit, async (req, res) => {
+  try {
+    const repo = sanitizeText(String(req.body?.repo || ''), 160);
+    if (!repo) {
+      return res.status(400).json({ error: 'Repository name (owner/name) is required.' });
+    }
+    const saved = await saveRepoConfig(repo, req.body?.rules || req.body);
+    return res.json(saved);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Could not save repository configuration.' });
+  }
+});
+
 // Step 1: Load public GitHub repository and list open issues
-apiRouter.post('/repo', async (req, res) => {
+apiRouter.post('/repo', apiRateLimit, async (req, res) => {
   try {
     const rawUrl = req.body?.url || '';
     if (isDemoUrl(rawUrl)) {
@@ -86,7 +153,7 @@ apiRouter.post('/repo', async (req, res) => {
 });
 
 // Step 2: Recommend 3 suitable issues based on student skills
-apiRouter.post('/match', async (req, res) => {
+apiRouter.post('/match', aiRateLimit, async (req, res) => {
   try {
     const rawUrl = req.body?.url || '';
     const skills = sanitizeText(req.body?.skills || '', 300);
@@ -142,7 +209,7 @@ apiRouter.post('/match', async (req, res) => {
 });
 
 // After Step 2: Org Match (3 to 5 suitable GitHub organisations from seeded list)
-apiRouter.post('/org-match', async (req, res) => {
+apiRouter.post('/org-match', apiRateLimit, async (req, res) => {
   try {
     const skills = sanitizeText(req.body?.skills || '', 300);
     const interests = sanitizeText(req.body?.interests || '', 300);
@@ -156,7 +223,7 @@ apiRouter.post('/org-match', async (req, res) => {
 });
 
 // Step 3: Issue guide (simple explanation, likely files, checklist, testing advice)
-apiRouter.post('/issue', async (req, res) => {
+apiRouter.post('/issue', aiRateLimit, async (req, res) => {
   try {
     const rawUrl = req.body?.url || '';
     const issueNumber = parseIssueNumber(req.body?.issueNumber);
@@ -212,8 +279,42 @@ apiRouter.post('/issue', async (req, res) => {
   }
 });
 
+// Check "Is this issue still free?" (assignees, linked open PRs, claiming comments)
+apiRouter.post('/issue-availability', apiRateLimit, async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    const issueNumber = parseIssueNumber(req.body?.issueNumber);
+
+    if (isDemoUrl(rawUrl)) {
+      const demo = getDemoIssueAvailability(issueNumber);
+      if (!demo) {
+        return res.status(404).json({ error: `Demo issue #${issueNumber} not found.` });
+      }
+      return res.json(demo);
+    }
+
+    const { owner, repo } = parseGitHubRepoUrl(rawUrl);
+    const cacheKey = `issue-availability:${owner.toLowerCase()}/${repo.toLowerCase()}#${issueNumber}`;
+    const result = await withCache(
+      cacheKey,
+      'availability',
+      () => checkLiveIssueAvailability(owner, repo, issueNumber),
+      600
+    );
+
+    return res.json({
+      ...result.data,
+      cached: result.cached,
+      cacheSource: result.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not check issue availability.' });
+  }
+});
+
 // Bridge Guide: grounded chat & voice assistant on repo and issue pages
-apiRouter.post('/guide-chat', async (req, res) => {
+apiRouter.post('/guide-chat', aiRateLimit, async (req, res) => {
   try {
     const rawUrl = req.body?.url || '';
     const question = sanitizeText(req.body?.question || '', 600);
@@ -298,7 +399,7 @@ apiRouter.post('/guide-chat', async (req, res) => {
 });
 
 // Steps 4, 5, 6: PR readiness check, maintainer view, and contribution trail
-apiRouter.post('/pr', async (req, res) => {
+apiRouter.post('/pr', aiRateLimit, async (req, res) => {
   try {
     const rawUrl = req.body?.url || '';
 
@@ -325,14 +426,16 @@ apiRouter.post('/pr', async (req, res) => {
     }
 
     const { owner, repo, number } = parseGitHubPrUrl(rawUrl);
-    const cacheKey = `pr:${owner.toLowerCase()}/${repo.toLowerCase()}#${number}`;
+    const repoFullName = `${owner}/${repo}`;
+    const customRules = await getRepoConfig(repoFullName);
+    const cacheKey = `pr:${owner.toLowerCase()}/${repo.toLowerCase()}#${number}:${customRules.minDescriptionLength}:${customRules.requireLinkedIssue}:${customRules.requireTests}:${customRules.requireDocsCheck}`;
 
     const result = await withCache(
       cacheKey,
       'pr',
       async () => {
         const bundle = await fetchPrBundle(owner, repo, number);
-        const readiness = evaluatePrReadiness(bundle.pr, bundle.linkedIssue);
+        const readiness = evaluatePrReadiness(bundle.pr, bundle.linkedIssue, customRules);
         const aiSummary = await summarizePrForReview({
           repo: bundle.repo,
           pr: bundle.pr,
