@@ -1,0 +1,258 @@
+import express from 'express';
+import { demoRepoData, DEMO_OWNER, DEMO_REPO, getDemoIssue, getDemoPr } from '../data/demoRepo.js';
+import { withCache } from '../services/cache.js';
+import { getDbStatus } from '../services/db.js';
+import { fetchIssueBundle, fetchPrBundle, fetchRepoBundle } from '../services/github.js';
+import { generateIssueGuide, recommendIssues, summarizePrForReview } from '../services/openrouter.js';
+import { evaluatePrReadiness } from '../services/rules.js';
+import {
+  parseGitHubPrUrl,
+  parseGitHubRepoUrl,
+  parseIssueNumber,
+  sanitizeText,
+} from '../services/validators.js';
+
+export const apiRouter = express.Router();
+
+function isDemoUrl(url = '') {
+  const normalized = String(url).trim().toLowerCase();
+  return (
+    normalized === 'demo' ||
+    normalized.includes('github.com/demo/field-notes-cli') ||
+    normalized === `${DEMO_OWNER}/${DEMO_REPO}`
+  );
+}
+
+apiRouter.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'opensource-bridge-api',
+    db: getDbStatus(),
+    githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN?.trim()),
+    llmConfigured: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+    llmModel: process.env.OPENROUTER_MODEL?.trim() || 'openai/gpt-4o-mini',
+  });
+});
+
+apiRouter.get('/demo', (_req, res) => {
+  res.json({
+    ...demoRepoData,
+    samplePrUrl: 'https://github.com/demo/field-notes-cli/pull/63',
+    cached: false,
+    cacheSource: 'demo',
+  });
+});
+
+// Step 1: Load public GitHub repository and list open issues
+apiRouter.post('/repo', async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    if (isDemoUrl(rawUrl)) {
+      return res.json({
+        isDemo: true,
+        demoLabel: demoRepoData.demoLabel,
+        repo: demoRepoData.repo,
+        issues: demoRepoData.issues,
+        readmeExcerpt: demoRepoData.readmeExcerpt,
+        fileTreeCount: demoRepoData.fileTree.length,
+        cached: false,
+        cacheSource: 'demo',
+      });
+    }
+
+    const { owner, repo } = parseGitHubRepoUrl(rawUrl);
+    const cacheKey = `repo:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+
+    const result = await withCache(cacheKey, 'repo', () => fetchRepoBundle(owner, repo));
+    return res.json({
+      isDemo: false,
+      repo: result.data.repo,
+      issues: result.data.issues,
+      readmeExcerpt: result.data.readmeExcerpt,
+      fileTreeCount: result.data.fileTree.length,
+      cached: result.cached,
+      cacheSource: result.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not load repository.' });
+  }
+});
+
+// Step 2: Recommend 3 suitable issues based on student skills
+apiRouter.post('/match', async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    const skills = sanitizeText(req.body?.skills || '', 300);
+
+    if (!skills || skills.length < 2) {
+      return res.status(400).json({ error: 'Enter at least one skill or interest (for example: JavaScript, docs, testing).' });
+    }
+
+    if (isDemoUrl(rawUrl)) {
+      const result = await recommendIssues(demoRepoData.repo, demoRepoData.issues, skills);
+      return res.json({
+        isDemo: true,
+        skills,
+        ...result,
+        cached: false,
+      });
+    }
+
+    const { owner, repo } = parseGitHubRepoUrl(rawUrl);
+    const repoKey = `repo:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+    const repoCached = await withCache(repoKey, 'repo', () => fetchRepoBundle(owner, repo));
+
+    if (!repoCached.data.issues || repoCached.data.issues.length === 0) {
+      return res.json({
+        isDemo: false,
+        skills,
+        recommendations: [],
+        aiMode: 'none',
+        note: 'This repository has no open issues to match right now.',
+        cached: repoCached.cached,
+      });
+    }
+
+    const matchKey = `match:${owner.toLowerCase()}/${repo.toLowerCase()}:${skills.toLowerCase()}`;
+    const matched = await withCache(
+      matchKey,
+      'match',
+      () => recommendIssues(repoCached.data.repo, repoCached.data.issues, skills),
+      600
+    );
+
+    return res.json({
+      isDemo: false,
+      skills,
+      ...matched.data,
+      cached: matched.cached,
+      cacheSource: matched.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not match issues.' });
+  }
+});
+
+// Step 3: Issue guide (simple explanation, likely files, checklist, testing advice)
+apiRouter.post('/issue', async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+    const issueNumber = parseIssueNumber(req.body?.issueNumber);
+
+    if (isDemoUrl(rawUrl)) {
+      const issue = getDemoIssue(issueNumber);
+      if (!issue) {
+        return res.status(404).json({ error: `Demo issue #${issueNumber} not found.` });
+      }
+      const guide = await generateIssueGuide({
+        repo: demoRepoData.repo,
+        issue,
+        readmeExcerpt: demoRepoData.readmeExcerpt,
+        fileTree: demoRepoData.fileTree,
+      });
+      return res.json({
+        isDemo: true,
+        demoLabel: demoRepoData.demoLabel,
+        repo: demoRepoData.repo,
+        issue,
+        guide,
+        cached: false,
+      });
+    }
+
+    const { owner, repo } = parseGitHubRepoUrl(rawUrl);
+    const cacheKey = `issue:${owner.toLowerCase()}/${repo.toLowerCase()}#${issueNumber}`;
+
+    const result = await withCache(
+      cacheKey,
+      'issue',
+      async () => {
+        const bundle = await fetchIssueBundle(owner, repo, issueNumber);
+        const guide = await generateIssueGuide(bundle);
+        return {
+          repo: bundle.repo,
+          issue: bundle.issue,
+          guide,
+        };
+      },
+      900
+    );
+
+    return res.json({
+      isDemo: false,
+      ...result.data,
+      cached: result.cached,
+      cacheSource: result.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not load issue guide.' });
+  }
+});
+
+// Steps 4, 5, 6: PR readiness check, maintainer view, and contribution trail
+apiRouter.post('/pr', async (req, res) => {
+  try {
+    const rawUrl = req.body?.url || '';
+
+    if (isDemoUrl(rawUrl)) {
+      const pr = getDemoPr(63);
+      const linkedIssue = pr.linkedIssueNumber ? getDemoIssue(pr.linkedIssueNumber) : null;
+      const readiness = evaluatePrReadiness(pr, linkedIssue);
+      const aiSummary = await summarizePrForReview({
+        repo: demoRepoData.repo,
+        pr,
+        linkedIssue,
+        readiness,
+      });
+      return res.json({
+        isDemo: true,
+        demoLabel: demoRepoData.demoLabel,
+        repo: demoRepoData.repo,
+        pr,
+        linkedIssue,
+        readiness,
+        aiSummary,
+        cached: false,
+      });
+    }
+
+    const { owner, repo, number } = parseGitHubPrUrl(rawUrl);
+    const cacheKey = `pr:${owner.toLowerCase()}/${repo.toLowerCase()}#${number}`;
+
+    const result = await withCache(
+      cacheKey,
+      'pr',
+      async () => {
+        const bundle = await fetchPrBundle(owner, repo, number);
+        const readiness = evaluatePrReadiness(bundle.pr, bundle.linkedIssue);
+        const aiSummary = await summarizePrForReview({
+          repo: bundle.repo,
+          pr: bundle.pr,
+          linkedIssue: bundle.linkedIssue,
+          readiness,
+        });
+        return {
+          repo: bundle.repo,
+          pr: bundle.pr,
+          linkedIssue: bundle.linkedIssue,
+          readiness,
+          aiSummary,
+        };
+      },
+      600
+    );
+
+    return res.json({
+      isDemo: false,
+      ...result.data,
+      cached: result.cached,
+      cacheSource: result.cacheSource,
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    return res.status(status).json({ error: err.message || 'Could not inspect pull request.' });
+  }
+});
